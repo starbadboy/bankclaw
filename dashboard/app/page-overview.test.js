@@ -87,3 +87,16 @@ test("overview graph handles leap February and a previous-year month", () => {
   assert.equal(flow[0].date.getMonth(), 11);
   assert.equal(flow.length, 31);
 });
+
+test("cash-flow totals and graph leave out transfers between own accounts", () => {
+  const result = overview("last_month", [
+    { date: "2026-03-10T00:00:00.000Z", amount: 5000, category: "income", description: "Test" },
+    { date: "2026-03-11T00:00:00.000Z", amount: -40, category: "food", description: "Test" },
+    { date: "2026-03-12T00:00:00.000Z", amount: -3000, category: "transfer", description: "Test" },
+    { date: "2026-03-12T00:00:00.000Z", amount: 3000, category: "transfer", description: "Test" },
+  ]);
+  assert.equal(result.amounts["Money in"], result.format(5000, false));
+  assert.equal(result.amounts["Money out"], result.format(-40, false));
+  assert.equal(result.flow.reduce((sum, day) => sum + day.income, 0), 5000);
+  assert.equal(result.flow.reduce((sum, day) => sum + day.spend, 0), 40);
+});

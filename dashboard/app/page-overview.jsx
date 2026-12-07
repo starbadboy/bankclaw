@@ -71,13 +71,15 @@ function OverviewPage({ transactions, privacy, onNav, onOpenTx }) {
   const [showRangeMenu, setShowRangeMenu] = useStateOV(false);
 
   const catTxns = useMemoOV(() => filterByRange(transactions, catRange), [transactions, catRange]);
+  // Moves between the household's own accounts are neither income nor spending.
+  const flowTxns = useMemoOV(() => catTxns.filter((t) => t.category !== "transfer"), [catTxns]);
   const recent = useMemoOV(
     () => [...transactions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 8),
     [transactions],
   );
   const totals = useMemoOV(() => totalsFor(transactions), [transactions]);
-  const periodTotals = useMemoOV(() => totalsFor(catTxns), [catTxns]);
-  const flow = useMemoOV(() => overviewFlow(catTxns, catRange), [catTxns, catRange]);
+  const periodTotals = useMemoOV(() => totalsFor(flowTxns), [flowTxns]);
+  const flow = useMemoOV(() => overviewFlow(flowTxns, catRange), [flowTxns, catRange]);
   const byCat = useMemoOV(() => spendByCategory(catTxns).slice(0, 6), [catTxns]);
   const topSpend = byCat[0]?.total || 1;
   const activeRange = _OV_RANGES.find((r) => r.id === catRange);
