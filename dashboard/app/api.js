@@ -266,6 +266,8 @@ const _BANK_MAP = {
   Maybank: "maybank",
   // HSBC
   Hsbc: "hsbc", HSBC: "hsbc",
+  // Revolut (parsed by webapp/revolut.py, not monopoly-core)
+  Revolut: "revolut",
   // Generic
   GenericBank: "other",
 };

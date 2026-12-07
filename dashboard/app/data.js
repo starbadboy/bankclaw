@@ -9,6 +9,7 @@ const BANKS = [
   { id: "sc",      name: "Standard Chartered",   short: "SC",   color: "#0473EA", tone: "#035AB8" },
   { id: "maybank", name: "Maybank",              short: "MAY",  color: "#FFCC00", tone: "#CC9900" },
   { id: "hsbc",    name: "HSBC",                 short: "HSB",  color: "#DB0011", tone: "#A3000D" },
+  { id: "revolut", name: "Revolut",              short: "REV",  color: "#191C1F", tone: "#000000" },
   { id: "other",   name: "Other",                short: "OTH",  color: "#888888", tone: "#555555" },
 ];
 
@@ -27,6 +28,7 @@ const SUPPORTED_BANKS = [
   { name: "HSBC",                               credit: true,  debit: false },
   { name: "Maybank",                            credit: true,  debit: true  },
   { name: "OCBC",                               credit: true,  debit: true  },
+  { name: "Revolut",                            credit: false, debit: true  },
   { name: "Royal Bank of Canada (RBC)",         credit: true,  debit: true  },
   { name: "Scotiabank",                         credit: true,  debit: true  },
   { name: "Standard Chartered",                 credit: true,  debit: false },
