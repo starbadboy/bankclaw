@@ -90,6 +90,8 @@ def test_sign_in_pdf_import_and_ledger(isolated_dashboard, tmp_path):
     address, requests = isolated_dashboard
     fixture = Path(__file__).parents[1] / "fixtures" / "example_statement.pdf"
     expected = pd.read_csv(fixture.with_suffix(".csv"))
+    # The fixture CSV is the raw parser output; the dashboard import drops carried-forward balance rows.
+    expected = expected[expected["description"] != "LAST MONTH'S BALANCE"]
     errors = []
     with playwright_api.sync_playwright() as playwright:
         browser = playwright.chromium.launch()
