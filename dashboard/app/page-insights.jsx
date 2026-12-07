@@ -299,6 +299,7 @@ function InsightsPage({ transactions, privacy }) {
   const filtered = useMemoIN(() => insightsFilter(transactions, range), [transactions, range]);
 
   const recurring = useMemoIN(() => detectRecurring(transactions), [transactions]);
+  const unmatchedTransfers = useMemoIN(() => findUnmatchedTransfers(transactions), [transactions]);
   const byCat = useMemoIN(() => spendByCategory(filtered), [filtered]);
   const catColors = ["oklch(0.45 0.09 145)", "oklch(0.48 0.11 35)", "oklch(0.55 0.09 250)", "oklch(0.6 0.12 70)", "oklch(0.52 0.1 310)", "oklch(0.62 0.1 200)", "oklch(0.58 0.12 20)", "oklch(0.5 0.08 90)", "oklch(0.55 0.08 170)", "oklch(0.5 0.02 70)"];
   const allSegments = byCat.map((c, i) => ({ id: c.id, value: c.total, color: catColors[i % catColors.length], cat: c.cat }));
@@ -391,7 +392,7 @@ function InsightsPage({ transactions, privacy }) {
     const map = new Map();
     trendTxns.forEach((t) => {
       if (t.amount >= 0) return;
-      if (t.category === "Transfer") return;
+      if (t.category === "transfer") return;
       map.set(t.category, (map.get(t.category) || 0) + -t.amount);
     });
     return [...map.entries()]
@@ -419,7 +420,7 @@ function InsightsPage({ transactions, privacy }) {
       if (effectiveTrendCats.has(id)) perCat.set(id, new Array(trendMonths.length).fill(0));
     });
     trendTxns.forEach((t) => {
-      if (t.amount >= 0 || t.category === "Transfer") return;
+      if (t.amount >= 0 || t.category === "transfer") return;
       if (!effectiveTrendCats.has(t.category)) return;
       const d = new Date(t.date);
       const i = idxByKey.get(_ctMonthKey(d));
@@ -440,7 +441,7 @@ function InsightsPage({ transactions, privacy }) {
   const topMerchants = useMemoIN(() => {
     const map = new Map();
     filtered.forEach((t) => {
-      if (t.amount >= 0) return;
+      if (t.amount >= 0 || t.category === "transfer") return;
       const k = t.description;
       if (!map.has(k)) map.set(k, { name: k, count: 0, total: 0, cat: t.category });
       const o = map.get(k); o.count++; o.total += -t.amount;
@@ -718,6 +719,30 @@ function InsightsPage({ transactions, privacy }) {
               </div>
             ))}
           </div>
+        </div>
+      </div>
+
+      <div style={{ height: 24 }} />
+
+      <div className="panel">
+        <div className="panel-hd">
+          <h3>Unmatched transfers</h3>
+          <div className="tools"><span className="hint">{unmatchedTransfers.length} with no opposite row of the same amount within 3 days</span></div>
+        </div>
+        <div style={{ padding: "4px 0 8px", maxHeight: 420, overflowY: "auto" }}>
+          {unmatchedTransfers.length === 0 && (
+            <div style={{ padding: "32px 20px", fontSize: 13, color: "var(--ink-4)", textAlign: "center" }}>
+              Every transfer has its other side. Nothing to check.
+            </div>
+          )}
+          {unmatchedTransfers.map((t) => (
+            <div key={t.id} style={{ display: "grid", gridTemplateColumns: "90px 1fr auto auto", padding: "12px 20px", borderTop: "1px solid var(--rule)", alignItems: "center", gap: 18 }}>
+              <div style={{ fontSize: 11, color: "var(--ink-4)" }}>{fmtDate(t.date)} {new Date(t.date).getFullYear()}</div>
+              <div style={{ fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.description}</div>
+              <BankBadge bankId={t.bank} />
+              <div className="mono tnum" style={{ fontSize: 13, color: t.amount > 0 ? "var(--credit)" : "var(--debit)" }}>{fmtSGD(t.amount, privacy)}</div>
+            </div>
+          ))}
         </div>
       </div>
       </>)}

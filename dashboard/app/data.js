@@ -407,6 +407,22 @@ function computeSpendingTrend(transactions, options = {}) {
   return months;
 }
 
+// Transfers with no opposite row of the same amount within `days`: a missing statement, a mis-tagged row,
+// or money that really left the household. Newest first.
+// ponytail: pairs by amount and date only; add an account check if false matches show up.
+function findUnmatchedTransfers(transactions, days = 3) {
+  const day = (t) => Date.parse(String(t.date).slice(0, 10)) / 86400000; // ISO date → UTC day number, no timezone shift
+  const cents = (t) => Math.round(Math.abs(t.amount) * 100);
+  const transfers = transactions.filter((t) => t.category === "transfer" && t.amount !== 0);
+  const incoming = transfers.filter((t) => t.amount > 0);
+  const paired = new Set();
+  transfers.filter((t) => t.amount < 0).forEach((out) => {
+    const match = incoming.find((inc) => !paired.has(inc) && cents(inc) === cents(out) && Math.abs(day(inc) - day(out)) <= days);
+    if (match) { paired.add(match); paired.add(out); }
+  });
+  return transfers.filter((t) => !paired.has(t)).sort((a, b) => day(b) - day(a));
+}
+
 // ── Formatting ─────────────────────────────────────────────────────────────
 
 function fmtSGD(n, privacy = false) {
@@ -435,7 +451,7 @@ function relDateGroup(iso) {
 
 Object.assign(window, {
   BANKS, CATEGORIES, SUPPORTED_BANKS, TRANSACTIONS,
-  totalsFor, spendByCategory, dailyFlow, lastMonthFlow,
+  totalsFor, spendByCategory, dailyFlow, lastMonthFlow, findUnmatchedTransfers,
   buildPortfolioNetWorthHistory, getPortfolioItemSeries, computePortfolioPerformance, computeSpendingTrend, buildHoldingChartData, computeGoalProgress, projectGoal, pickNearestGoal,
   fmtSGD, fmtDate, relDateGroup,
 });

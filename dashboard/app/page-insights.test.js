@@ -35,3 +35,13 @@ test("spending trend hover shows each month's cumulative at the day, with progre
 test("trend window per range is an explicit map, not id parsing", () => {
   assert.match(source, /TREND_MONTHS = \{ "1m": 2, "3m": 3, "6m": 6, "all": 12 \}/);
 });
+
+test("category trend skips transfers by the category id the dashboard stores", () => {
+  assert.doesNotMatch(source, /=== "Transfer"/);
+  assert.match(source, /t\.category === "transfer"/);
+});
+
+test("insights lists transfers that have no matching opposite row", () => {
+  assert.match(source, /findUnmatchedTransfers\(transactions\)/);
+  assert.match(source, /Unmatched transfers/);
+});

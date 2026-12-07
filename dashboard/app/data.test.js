@@ -424,3 +424,18 @@ test("computeGoalProgress returns current=null for a debt goal with no matching 
   assert.equal(result.current, null);
   assert.equal(result.missing, true);
 });
+
+test("unmatched transfers are the ones with no opposite row of the same amount within three days", () => {
+  const txns = [
+    { id: "out-paired", date: "2026-03-30T00:00:00.000Z", amount: -500, category: "transfer" },
+    { id: "in-paired", date: "2026-04-02T00:00:00.000Z", amount: 500, category: "transfer" },   // 3 days later, across a month end
+    { id: "out-late", date: "2026-04-10T00:00:00.000Z", amount: -200, category: "transfer" },
+    { id: "in-late", date: "2026-04-14T00:00:00.000Z", amount: 200, category: "transfer" },     // 4 days: too far
+    { id: "out-twice-a", date: "2026-05-01T00:00:00.000Z", amount: -1000, category: "transfer" },
+    { id: "out-twice-b", date: "2026-05-01T00:00:00.000Z", amount: -1000, category: "transfer" },
+    { id: "in-once", date: "2026-05-01T00:00:00.000Z", amount: 1000, category: "transfer" },    // pairs with only one of the two
+    { id: "salary", date: "2026-05-01T00:00:00.000Z", amount: 1000, category: "income" },       // not a transfer
+  ];
+  const ids = findUnmatchedTransfers(txns).map((t) => t.id);
+  assert.deepEqual(ids, ["out-twice-b", "in-late", "out-late"]);  // newest first
+});
