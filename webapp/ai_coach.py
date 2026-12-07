@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 from openai import OpenAI
 
+from webapp.cash_flow import cash_flow
 from webapp.db import get_db
 from webapp.deepseek_config import DEEPSEEK_BASE_URL, get_deepseek_model
 
@@ -82,8 +83,9 @@ def build_aggregate(df: pd.DataFrame, range_days: int) -> dict:
     df = df.copy()
     df["amount"] = df["amount"].astype(float)
 
-    income = float(df[df["amount"] > 0]["amount"].sum())
-    spend = float(-df[df["amount"] < 0]["amount"].sum())
+    flows = [cash_flow(amount, category) for amount, category in zip(df["amount"], df["category"])]
+    income = float(sum(flow[0] for flow in flows))
+    spend = float(sum(flow[1] for flow in flows))
     net = income - spend
     savings_rate = round((net / income) * 100, 1) if income > 0 else 0.0
 
@@ -96,11 +98,12 @@ def build_aggregate(df: pd.DataFrame, range_days: int) -> dict:
 
     def _by_cat(d: pd.DataFrame) -> dict[str, dict]:
         out: dict[str, dict] = {}
-        spending = d[d["amount"] < 0]
-        for cat, group in spending.groupby("category"):
-            if str(cat).lower() in ("transfer", ""):
+        for cat, group in d.groupby("category"):
+            if str(cat).lower() in ("transfer", "income", ""):
                 continue
-            total = float(-group["amount"].sum())
+            total = float(-group["amount"].sum())  # money in (a refund) reduces the category
+            if total <= 0:
+                continue
             count = int(len(group))
             out[str(cat)] = {"total": round(total, 2), "count": count,
                              "avg": round(total / count, 2) if count else 0}
@@ -123,10 +126,11 @@ def build_aggregate(df: pd.DataFrame, range_days: int) -> dict:
             "pct_change_vs_prior": pct_change,
         })
 
+    charges = curr_df[(curr_df["amount"] < 0) & (curr_df["category"].astype(str).str.lower() != "transfer")]
     # Top merchants — group by normalised description prefix
     merchant_totals: Counter = Counter()
     merchant_counts: Counter = Counter()
-    for _, row in curr_df[curr_df["amount"] < 0].iterrows():
+    for _, row in charges.iterrows():
         desc = str(row["description"]).strip()
         # collapse multi-space + take first 4 words as merchant proxy
         tokens = [t for t in desc.split() if t]
@@ -140,7 +144,7 @@ def build_aggregate(df: pd.DataFrame, range_days: int) -> dict:
 
     # Recurring: same "merchant key" appearing in 2+ distinct calendar months
     month_map: dict[str, set] = defaultdict(set)
-    for _, row in curr_df[curr_df["amount"] < 0].iterrows():
+    for _, row in charges.iterrows():
         desc = str(row["description"]).strip()
         tokens = [t for t in desc.split() if t]
         key = " ".join(tokens[:4]).upper()[:50] if tokens else "UNKNOWN"

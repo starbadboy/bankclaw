@@ -19,6 +19,7 @@ from typing import Callable
 from bson import ObjectId
 from bson.errors import InvalidId
 
+from webapp.cash_flow import cash_flow
 from webapp.db import get_db
 from webapp.deepseek_config import DEEPSEEK_BASE_URL, get_deepseek_model
 from webapp.goal_advisor import build_goal_aggregate
@@ -169,12 +170,14 @@ def cash_flow_summary(
         amount = float(record.get("amount") or 0.0)
         group = groups.setdefault(_group_key(record, group_by), {"spend": 0.0, "income": 0.0, "count": 0})
         group["count"] += 1
-        if amount < 0:
-            spend -= amount
-            group["spend"] -= amount
-        else:
-            income += amount
-            group["income"] += amount
+        # transfers only get here when asked for by name; then they are summed as they are
+        row_income, row_spend = (
+            (max(amount, 0.0), max(-amount, 0.0)) if _is_transfer(record) else cash_flow(amount, record.get("category"))
+        )
+        income += row_income
+        spend += row_spend
+        group["income"] += row_income
+        group["spend"] += row_spend
     ranked = sorted(groups.items(), key=lambda kv: (-kv[1]["spend"], -kv[1]["income"], kv[0]))[:_MAX_GROUPS]
     return {
         "income": round(income, 2),
