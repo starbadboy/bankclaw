@@ -236,7 +236,7 @@ test("spending trend accumulates money-out per day and respects exclusions", () 
   const txns = [
     { date: "2025-08-05", amount: -100, category: "food" },
     { date: "2025-08-05", amount: -50, category: "rent" },     // excluded
-    { date: "2025-08-10", amount: 200, category: "salary" },   // income ignored
+    { date: "2025-08-10", amount: 200, category: "income" },   // income ignored
     { date: "2025-08-12", amount: -25.5, category: "food" },
     { date: "2025-07-03", amount: -40, category: "food" },
   ];
@@ -438,4 +438,29 @@ test("unmatched transfers are the ones with no opposite row of the same amount w
   ];
   const ids = findUnmatchedTransfers(txns).map((t) => t.id);
   assert.deepEqual(ids, ["out-twice-b", "in-late", "out-late"]);  // newest first
+});
+
+test("cash-flow rule: transfers count as nothing, only Income rows are income, other money-in reduces spending", () => {
+  const txns = [
+    { amount: 5000, category: "income" },
+    { amount: -300, category: "shopping" },
+    { amount: 50, category: "shopping" },        // refund
+    { amount: -9000, category: "transfer" },
+    { amount: 9000, category: "transfer" },
+    { amount: 75000, category: "loan" },         // drawdown is not income
+    { amount: -1000, category: "loan" },
+  ];
+  assert.deepEqual(cashFlowTotals(txns), { income: 5000, spend: -73750, net: 78750 });
+  const byCat = Object.fromEntries(spendByCategory(txns).map((c) => [c.id, c.total]));
+  assert.deepEqual(byCat, { shopping: 250 });    // loan nets below zero and transfers never appear
+});
+
+test("spending trend follows the cash-flow rule", () => {
+  const trend = computeSpendingTrend([
+    { date: "2025-08-05", amount: -100, category: "food" },
+    { date: "2025-08-06", amount: 30, category: "food" },        // refund
+    { date: "2025-08-07", amount: -500, category: "transfer" },
+    { date: "2025-08-08", amount: 4000, category: "income" },
+  ], { rangeMonths: 1, now: new Date(2025, 7, 15) });
+  assert.equal(trend[1].cumulative[14], 70);
 });

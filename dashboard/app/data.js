@@ -65,14 +65,29 @@ function totalsFor(txs) {
   return { income, spend, net: income - spend, count: txs.length };
 }
 
+// The one rule for what counts as income and spending. Transfers between own accounts are neither.
+// Only Income-category rows are income. Any other money in (a refund, a loan drawdown) is negative
+// spending in its own category.
+function cashFlowOf(t) {
+  if (t.category === "transfer") return { income: 0, spend: 0 };
+  if (t.category === "income") return { income: t.amount, spend: 0 };
+  return { income: 0, spend: -t.amount };
+}
+
+function cashFlowTotals(txs) {
+  let income = 0, spend = 0;
+  txs.forEach((t) => { const flow = cashFlowOf(t); income += flow.income; spend += flow.spend; });
+  return { income, spend, net: income - spend };
+}
+
 function spendByCategory(txs) {
   const map = {};
   txs.forEach((t) => {
-    if (t.amount < 0 && t.category !== "transfer") {
-      map[t.category] = (map[t.category] || 0) + -t.amount;
-    }
+    const { spend } = cashFlowOf(t);
+    if (spend) map[t.category] = (map[t.category] || 0) + spend;
   });
   return Object.entries(map)
+    .filter(([, total]) => total > 0)
     .map(([id, total]) => ({ id, total, cat: (typeof getCatInfo === "function" ? getCatInfo(id) : CATEGORIES.find((c) => c.id === id)) }))
     .sort((a, b) => b.total - a.total);
 }
@@ -388,8 +403,8 @@ function computeSpendingTrend(transactions, options = {}) {
   const byKey = new Map(months.map((m) => [m.key, m]));
 
   (transactions || []).forEach((t) => {
-    if (t.amount >= 0) return;                 // money-out only
-    if (excluded.has(t.category)) return;
+    const { spend } = cashFlowOf(t);
+    if (!spend || excluded.has(t.category)) return;
     // Parse the ISO string directly — new Date("YYYY-MM-DD") is UTC midnight and
     // shifts a day west of UTC, migrating 1st-of-month spend into the prior month.
     const [ty, tm, td] = String(t.date).slice(0, 10).split("-").map(Number);
@@ -397,7 +412,7 @@ function computeSpendingTrend(transactions, options = {}) {
     const m = byKey.get(`${ty}-${String(tm - 1).padStart(2, "0")}`);
     if (!m) return;
     if (td > m.cumulative.length) return;      // future-dated inside current month
-    m.cumulative[td - 1] += -t.amount;
+    m.cumulative[td - 1] += spend;
   });
 
   months.forEach((m) => {
@@ -451,7 +466,7 @@ function relDateGroup(iso) {
 
 Object.assign(window, {
   BANKS, CATEGORIES, SUPPORTED_BANKS, TRANSACTIONS,
-  totalsFor, spendByCategory, dailyFlow, lastMonthFlow, findUnmatchedTransfers,
+  totalsFor, cashFlowOf, cashFlowTotals, spendByCategory, dailyFlow, lastMonthFlow, findUnmatchedTransfers,
   buildPortfolioNetWorthHistory, getPortfolioItemSeries, computePortfolioPerformance, computeSpendingTrend, buildHoldingChartData, computeGoalProgress, projectGoal, pickNearestGoal,
   fmtSGD, fmtDate, relDateGroup,
 });
