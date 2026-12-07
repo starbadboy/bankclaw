@@ -8,7 +8,6 @@ from base64 import urlsafe_b64decode, urlsafe_b64encode
 from collections.abc import MutableMapping
 from typing import Any
 
-import streamlit as st
 
 _AUTH_USER_KEY = "auth_user"
 _AUTH_QUERY_TOKEN_KEY = "auth"
@@ -141,14 +140,3 @@ def get_current_user_email(session_state: MutableMapping[str, Any]) -> str | Non
     if not user:
         return None
     return user.get("email")
-
-
-def require_authentication() -> str:
-    init_auth_state(st.session_state)
-    restore_auth_from_query_token(st.session_state, st.query_params)
-    sync_auth_query_token(st.session_state, st.query_params)
-    email = get_current_user_email(st.session_state)
-    if not email:
-        st.warning("Please log in first to view your private dashboard.")
-        st.stop()
-    return email

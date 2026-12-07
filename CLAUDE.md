@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Statement Sensei converts bank statement PDFs to CSVs using the [`monopoly-core`](https://github.com/benjamin-awd/monopoly) library. Available as a hosted Streamlit web app and an offline desktop app built with Tauri. Supports 18+ banks.
+Bankclaw is a personal-finance dashboard forked from Statement Sensei. It parses bank statement PDFs with the [`monopoly-core`](https://github.com/benjamin-awd/monopoly) library, categorises the transactions and stores them in MongoDB. A FastAPI backend (`webapp/api.py`) serves the React dashboard in `dashboard/`. The upstream Streamlit and Tauri desktop apps were removed on 2026-12-07.
 
 ## Commands
 
@@ -13,16 +13,16 @@ Statement Sensei converts bank statement PDFs to CSVs using the [`monopoly-core`
 ./start.sh
 # or manually:
 uv venv && uv sync --group dev
-uv run streamlit run webapp/app.py
+uv run uvicorn webapp.api:app --host 127.0.0.1 --port 8501
 
 # Run all tests
 uv run pytest .
 
 # Run a single test file
-uv run pytest tests/test_app.py
+uv run pytest tests/test_categorizer.py
 
 # Run a single test
-uv run pytest tests/test_app.py::test_name
+uv run pytest tests/test_categorizer.py::test_name
 
 # Dashboard JS tests + JSX syntax check. `npm install` once (dev-only react/react-dom/esbuild; the app itself loads React from a CDN).
 # page-goals.render.test.js actually renders the goals components in node — source-regex tests cannot fail on runtime errors.
@@ -34,12 +34,6 @@ npx esbuild dashboard/app/*.jsx --loader:.jsx=jsx --outdir=/tmp/jsxcheck
 uv run ruff check .
 uv run ruff format .
 uv run isort .
-
-# Build desktop app
-cd tauri && npm install && npm run tauri build
-
-# Build installable binary (PyInstaller)
-pyinstaller entrypoint.spec
 
 # Docker (app + MongoDB)
 docker compose up
@@ -55,31 +49,24 @@ System dependencies required: `poppler`, `ocrmypdf` (via `brew install poppler o
 
 Flat module layout — no deep package hierarchy:
 
-- `app.py` — Streamlit entry point, UI orchestration, session state management (~1400 lines)
-- `helpers.py` — Core business logic: `parse_bank_statement()`, `build_pipeline()`, `create_df()`, `categorize_and_save_df()`
+- `api.py` — FastAPI routes (auth, transactions, categories, portfolio, import); also serves the dashboard
+- `processing.py` — PDF parsing: `process_pdf()`; `revolut.py` parses Revolut statements
+- `cash_flow.py` — the one rule for what counts as income and spending (mirrors `cashFlowOf` in `dashboard/app/data.js`)
 - `models.py` — Dataclass models: `ProcessedFile`, `TransactionMetadata`, `CategorizedTransaction`
-- `auth.py` — HMAC-SHA256 JWT-like tokens, Google OAuth via Authlib
+- `auth.py` — HMAC-SHA256 JWT-like tokens and password hashing
 - `repository.py` — MongoDB batch upserts for transactions, category memory, custom categories
 - `user_repository.py` — User profile management
 - `db.py` — Lazy MongoClient singleton
-- `categorizer.py` — AI transaction categorization (OpenAI/DeepSeek) with MongoDB-backed memory
+- `categorizer.py` — AI transaction categorization (Jev) with MongoDB-backed, per-merchant memory
 - `category_definitions.py` — Category name mappings
-- `constants.py` — App-wide constants and supported bank info
-- `pages/1_visualizations.py` — Cash flow dashboards (plotly)
-- `pages/3_history.py` — Transaction history, filtering, deletion, CSV export
 
 ### Data Flow
 
-1. User uploads PDF → `parse_bank_statement()` detects bank via Monopoly's `BankDetector`
+1. User uploads PDF to `POST /api/import` → `process_pdf()` detects the bank via Monopoly's `BankDetector` (Revolut is tried first)
 2. Falls back to `GenericBank` if unrecognized (user sees a warning)
-3. Pipeline extracts transactions; OCR applied if PDF has no text layer
-4. `create_df()` merges multiple uploads into a single DataFrame
-5. Optional AI categorization via `categorizer.py` (requires `OPENAI_API_KEY`)
-6. MongoDB save with duplicate-safe upserts (unique index: user_email + date + description + amount + bank)
-
-### Desktop App (`tauri/`)
-
-Tauri 2.0 (Rust) wraps the PyInstaller binary in a WebView. `entrypoint.py` is the PyInstaller entry point that starts the embedded Streamlit server.
+3. Pipeline extracts transactions; balance rows are dropped; OCR applied if PDF has no text layer
+4. Categorization: category memory by merchant first, then AI via `categorizer.py`
+5. MongoDB save with duplicate-safe upserts (unique index: user_email + date + description + amount + bank + seq)
 
 ### Testing (`tests/`)
 
@@ -95,7 +82,6 @@ Always check existing test structure and patterns before creating new tests.
 - **No Windows support** — upstream `pdftotext` build issues
 - **Stateless by default** — MongoDB features are optional (enabled via env vars)
 - **PDF_PASSWORDS** env var accepts a JSON array: `'["pass1", "pass2"]'`
-- When changing authentication/session behavior, verify it works consistently across all Streamlit pages, not just the entry page
 
 ## Code Style
 
@@ -113,8 +99,7 @@ Always check existing test structure and patterns before creating new tests.
 3. After writing code, list potential issues and suggest test cases.
 4. When finding a bug, write a failing test first, then iterate until it passes.
 5. If a task requires database schema changes (stored procedures, migrations), stop and ask the user before proceeding.
-6. When Streamlit OIDC/auth features are involved, verify runtime dependencies (e.g., `Authlib`) up front.
-7. The backend may return data as `logs` or `crmlogs` — use the correct property, no fallbacks.
+6. The backend may return data as `logs` or `crmlogs` — use the correct property, no fallbacks.
 
 ## Skill routing
 

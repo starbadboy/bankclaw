@@ -3,7 +3,6 @@
 # Kill any existing server processes
 echo "Stopping existing server processes..."
 pkill -f "uvicorn webapp.api" 2>/dev/null || true
-pkill -f "streamlit run" 2>/dev/null || true
 sleep 1
 
 # Start FastAPI + React dashboard

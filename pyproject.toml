@@ -5,9 +5,7 @@ authors = [
 
 requires-python = "<3.14,>=3.10"
 dependencies = [
-    "streamlit>=1.45.1",
-    "pybadges @ git+https://github.com/benjamin-awd/pybadges",
-    "plotly>=6.1.2",
+    "pandas>=2.2",
     "pdftotext>=3.0.0",
     "pymupdf>=1.26.0",
     "monopoly-core==0.23.1",
@@ -15,7 +13,6 @@ dependencies = [
     "openai>=1.0.0",
     "typesafe-sdk>=0.7.2,<1.0",
     "python-dotenv>=1.2.2",
-    "streamlit-plotly-events>=0.0.6",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
     "python-multipart>=0.0.9",
@@ -61,7 +58,6 @@ browser = [
 ]
 build = [
     "git-cliff>=2.8.0",
-    "pyinstaller>=6.13.0",
 ]
 
 [tool.ruff]

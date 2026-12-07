@@ -3,7 +3,6 @@ import sys
 from unittest.mock import MagicMock, patch
 
 sys.modules.setdefault("pandas", MagicMock())
-sys.modules.setdefault("streamlit", MagicMock())
 
 import pytest
 from fastapi import HTTPException

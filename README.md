@@ -15,11 +15,7 @@ Statement Sensei converts bank statement PDFs to CSVs using the [monopoly](https
 
 # Usage
 
-Statement Sensei can be run as an offline application on Windows, MacOS or Linux.
-
-> ⚠️ Note: Windows does not work currently due to upstream build issues with `pdftotext`.
-
-The offline application runs Streamlit locally, and uses a [WebView](https://tauri.app/v1/references/webview-versions/) window to view the browser frontend at http://localhost:8501.
+This fork runs as a web dashboard: a FastAPI backend (`webapp/api.py`) serving the React app in `dashboard/`. The Streamlit interface and the offline desktop app of the upstream project are not part of this repository.
 
 Supported banks:
 | Bank                                   | Credit Statement   | Debit Statement       |
@@ -45,19 +41,6 @@ Supported banks:
 | US Bank                                | ✅                 | ❌                   |
 | Zürcher Kantonalbank                   | ❌                 | ✅                   |
 
-# Installation
-
-> [!WARNING]
-> The offline app may raise security warnings during installation.
-
-Specifically on MacOS, the application will show an "app is damaged and can't be opened" error.
-
-These security warnings happen because the release binaries are unsigned, and are incorrectly flagged as malware.
-
-To get around this, follow these steps for [MacOS](https://support.apple.com/en-sg/guide/mac-help/mh40616/mac) / [Windows](https://stackoverflow.com/questions/54733909/windows-defender-alert-users-from-my-pyinstaller-exe).
-
-The Windows Defender alert can be bypassed by clicking "More info" -> "Run anyway".
-
 # Development
 Install system dependencies using brew or apt-get (necessary since `pdftotext` needs them)
 
@@ -78,14 +61,9 @@ source .venv/bin/activate
 uv pip install -e .
 ```
 
-To run the consumer-facing application:
+To run the application:
 ```shell
-python entrypoint.py
-```
-
-To run the application in developer mode:
-```shell
-streamlit run webapp/app.py
+uv run uvicorn webapp.api:app --host 127.0.0.1 --port 8501
 ```
 
 ## Docker
@@ -137,7 +115,7 @@ For local development, add these variables to your existing `.env` file, using `
 
 The dashboard categorises transactions automatically during PDF import. Saved category matches take priority; unmatched descriptions are sent to Jev in batches with one typed `Choice` question per transaction. The choices use the caller's allowed categories, including `Other`. Missing or invalid category answers become `Other`, and transaction order is preserved.
 
-If Jev is unavailable or its key is missing, dashboard imports still return the extracted transactions with `Other` categories. Review the results before relying on them. In Streamlit, use **Generate AI Categories**, review and edit the suggestions, then save to MongoDB. The **3 History** page lets you browse saved transactions.
+If Jev is unavailable or its key is missing, dashboard imports still return the extracted transactions with `Other` categories. Review the results before relying on them.
 
 AI Coach and goal suggestions use DeepSeek separately. Set `DEEPSEEK_API_KEY` to enable those features; it is not used for category detection.
 
@@ -152,9 +130,6 @@ AI Coach and goal suggestions use DeepSeek separately. Set `DEEPSEEK_API_KEY` to
 # Or start the dashboard manually with uv
 uv sync
 uv run uvicorn webapp.api:app --host 127.0.0.1 --port 8501
-
-# For the Streamlit interface instead
-uv run streamlit run webapp/app.py
 ```
 
 The app will be available at **http://localhost:8501**

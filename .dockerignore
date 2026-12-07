@@ -11,8 +11,6 @@ __pycache__
 node_modules
 dist
 build
-tauri/target
-tauri/src-tauri/target
 tests
 docs
 *.md

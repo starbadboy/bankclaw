@@ -2,17 +2,17 @@
 
 ## Purpose
 
-Statement Sensei converts bank statement PDFs to CSVs using the [monopoly](https://github.com/benjamin-awd/monopoly) CLI library. Supports 18+ banks (DBS, OCBC, UOB, Maybank, Chase, HSBC, Bank of America, RBC, Scotiabank, TD, etc.). Available as a hosted Streamlit web app and an offline desktop app built with Tauri.
+Statement Sensei converts bank statement PDFs to CSVs using the [monopoly](https://github.com/benjamin-awd/monopoly) CLI library. Supports 18+ banks (DBS, OCBC, UOB, Maybank, Chase, HSBC, Bank of America, RBC, Scotiabank, TD, etc.). This fork runs as a FastAPI backend serving a React dashboard.
 
 ## Tech Stack
 
 - **Language**: Python 3.10–3.14 (target 3.12)
-- **Frameworks**: Streamlit (web app UI), Tauri + Rust (desktop wrapper)
+- **Frameworks**: FastAPI (API), React (dashboard, loaded from a CDN, no build step)
 - **Key Library**: `monopoly-core==0.19.6` (bank statement parsing engine)
 - **PDF Handling**: `pdftotext`, `pymupdf`, `ocrmypdf`
-- **Data**: `pandas`, `plotly`
+- **Data**: `pandas`, MongoDB via `pymongo`
 - **Testing**: `pytest`, `unittest.mock`
-- **Build/CI**: `uv` (package manager), `pdm-backend`, `pyinstaller`, GitHub Actions
+- **Build/CI**: `uv` (package manager), `pdm-backend`, GitHub Actions
 - **Infrastructure**: Docker (Docker Hub), multi-platform (linux/amd64, linux/arm64, macOS x86/ARM)
 - **Key Libraries**: `pydantic` (SecretStr for passwords), `git-cliff` (changelogs)
 
@@ -24,28 +24,23 @@ Statement Sensei converts bank statement PDFs to CSVs using the [monopoly](https
 - **Formatter**: `ruff-format` (black-compatible)
 - **Linter**: `ruff` with broad ruleset + `pylint`
 - **Imports**: `isort` with black profile
-- **Pre-commit hooks**: `ruff-check`, `ruff-format`, `end-of-file-fixer`, `trailing-whitespace`, `cargo-fmt`
+- **Pre-commit hooks**: `ruff-check`, `ruff-format`, `end-of-file-fixer`, `trailing-whitespace`
 - **Naming**: `snake_case` for functions/variables, `PascalCase` for classes
 
 ### Architecture Patterns
 
 - **Backend**: Flat module layout within `webapp/`
-  - `webapp/app.py` — Streamlit entry point and UI orchestration
-  - `webapp/helpers.py` — business logic (PDF parsing, DataFrame creation)
+  - `webapp/api.py` — FastAPI routes; also serves the dashboard
+  - `webapp/processing.py` — PDF parsing (`process_pdf`)
   - `webapp/models.py` — data models (`ProcessedFile`, `TransactionMetadata`)
-  - `webapp/constants.py` — app constants
-  - `webapp/pages/` — Streamlit multipage app (`1_visualizations.py`, `2_about.py`)
-- **Desktop**: `tauri/` wraps the PyInstaller binary in a Rust/Tauri WebView
-- **Packaging**: `hooks/` contains PyInstaller hooks for all dependencies
-- **State management**: Streamlit `st.session_state` for caching parsed results
+- **Frontend**: `dashboard/app/` — React pages (`.jsx`) and helpers (`data.js`, `api.js`)
 
 ### Testing Strategy
 
 - **Framework**: `pytest`
-- **Pattern**: Function-level tests using `unittest.mock.patch` for Streamlit interactions
+- **Pattern**: Function-level tests using `unittest.mock.patch`; dashboard tests run with `node --test`
 - **Fixtures**: Real PDF and CSV files in `tests/fixtures/`
-- **Coverage**: End-to-end app flow tests (upload → parse → DataFrame output)
-- **Test file**: `tests/test_app.py`
+- **Coverage**: API, repository and parser tests, plus a browser import smoke test in `tests/e2e/`
 
 ### Git Workflow
 
@@ -55,7 +50,6 @@ Statement Sensei converts bank statement PDFs to CSVs using the [monopoly](https
 - **CI/CD**:
   - Build & Release: triggered on tags and `development` branch pushes
   - Docker publish: triggered on tags
-  - Healthcheck: hourly cron against `https://statementsensei.streamlit.app/healthz`
   - Stale issues: daily cron to close inactive issues after 60 days
 
 ## Agent Working Rules
@@ -94,6 +88,4 @@ Statement Sensei converts bank statement PDFs to CSVs using the [monopoly](https
 ## External Dependencies
 
 - **monopoly-core**: Core bank statement parsing engine — [GitHub](https://github.com/benjamin-awd/monopoly)
-- **Streamlit**: Web UI framework — hosted at `https://statementsensei.streamlit.app/`
-- **Tauri**: Desktop app framework — [tauri.app](https://tauri.app)
 - **Docker Hub**: Container registry — `benjaminawd/statementsensei`

@@ -31,7 +31,6 @@ RUN uv venv && uv sync --all-extras --frozen --no-install-project
 # Application code
 COPY webapp/ ./webapp
 COPY dashboard/ ./dashboard
-COPY entrypoint.py ./
 
 # Railway/Render/etc inject $PORT at runtime; default to 8501 locally
 EXPOSE 8501
