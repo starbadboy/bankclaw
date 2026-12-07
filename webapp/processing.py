@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from monopoly.banks import BankDetector, banks
+from monopoly.constants.statement import TransactionKind
 from monopoly.generic import GenericBank
 from monopoly.pdf import MissingOCRError, PdfDocument, PdfParser
 from monopoly.pipeline import Pipeline
@@ -110,4 +111,5 @@ def process_pdf(
         warn("warning", "Unrecognized bank — used generic parser.")
 
     metadata = TransactionMetadata(bank_name)
-    return ProcessingResult(file=ProcessedFile(pipeline.transform(statement), metadata), warnings=warnings)
+    transactions = [tx for tx in pipeline.transform(statement) if tx.kind is TransactionKind.TRANSACTION]
+    return ProcessingResult(file=ProcessedFile(transactions, metadata), warnings=warnings)
