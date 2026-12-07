@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from webapp.categorizer import VALID_CATEGORIES, categorize_transactions, merchant_key
-from webapp.repository import normalize_description
+from webapp.categorizer import VALID_CATEGORIES, categorize_transactions
+from webapp.repository import merchant_key, normalize_description
 
 
 def make_response(*categories, start=0):

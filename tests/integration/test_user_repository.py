@@ -468,3 +468,20 @@ def test_category_update_applies_to_every_identical_transaction():
 
     assert modified == 2
     assert "seq" not in collection.update_many.call_args.args[0]
+
+
+def test_save_category_memory_keeps_one_row_per_merchant():
+    memory_df = pd.DataFrame([
+        {"description": "DEBIT CARD TRANSACTION KOUFU PTE LTD 12 NOV 4521", "category": "Food & Dining"},
+        {"description": "DEBIT CARD TRANSACTION KOUFU PTE LTD 30 NOV 4521", "category": "Food & Dining"},
+    ])
+    mock_collection = MagicMock()
+    mock_db = MagicMock()
+    mock_db.__getitem__.return_value = mock_collection
+
+    with patch("webapp.repository.get_db", return_value=mock_db):
+        saved_count = save_category_memory(memory_df, user_email="u@example.com", source="manual")
+
+    assert saved_count == 1
+    operations = mock_collection.bulk_write.call_args.args[0]
+    assert operations[0]._filter["normalized_description"] == "koufu"

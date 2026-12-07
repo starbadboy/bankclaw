@@ -37,6 +37,38 @@ def normalize_description(description: str) -> str:
     return normalized
 
 
+_MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
+# DBS statement footer that the PDF parser sometimes appends to (or substitutes for) the merchant.
+_STATEMENT_FOOTER = re.compile(r"\bsg\d{8,} \d{2} \d{4} dbs co reg\b.*")
+_DAY_MONTH = re.compile(rf"\b\d{{1,2}} (?:{_MONTHS})\b")
+# Bank wording that says how the money moved, not who it went to.
+_BOILERPLATE_TOKENS = frozenset(
+    """
+    debit card transaction misc dr cr purchase point of sale nets qr payment payments fast receipt paynow
+    transfer funds trf inward giro ibg collection collections via to from othr other ref no xx uen mobile
+    si sg sgp singapore pte ltd
+    """.split()
+)
+
+
+def merchant_key(description: str) -> str:
+    """Who a transaction is with: the description minus dates, card numbers, references and bank boilerplate.
+
+    Returns "" when nothing but boilerplate is left (e.g. "Funds Transfer").
+    """
+    text = _DAY_MONTH.sub(" ", _STATEMENT_FOOTER.sub(" ", normalize_description(description)))
+    tokens = [
+        token
+        for token in text.split()
+        if len(token) > 1 and not any(char.isdigit() for char in token) and token not in _BOILERPLATE_TOKENS
+    ]
+    return " ".join(tokens)
+
+
+def memory_key(description: str) -> str:
+    return merchant_key(description) or normalize_description(description)
+
+
 def _normalize_category_name(name: str) -> str:
     return " ".join(name.split()).casefold()
 
@@ -144,7 +176,7 @@ def save_category_memory(
     normalized_rows: dict[str, dict[str, str]] = {}
     for _, row in df.iterrows():
         raw_description = str(row["description"])
-        normalized_description = normalize_description(raw_description)
+        normalized_description = memory_key(raw_description)
         if not normalized_description:
             continue
         normalized_rows[normalized_description] = {

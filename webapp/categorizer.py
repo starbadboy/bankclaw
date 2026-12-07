@@ -1,45 +1,14 @@
 import os
-import re
 from collections import Counter, defaultdict
 
 import pandas as pd
 from typesafe_sdk import Choice, TypeSafeClient
 
 from webapp.category_definitions import DEFAULT_CATEGORIES
-from webapp.repository import get_category_memory, normalize_description
+from webapp.repository import get_category_memory, memory_key
 
 VALID_CATEGORIES = DEFAULT_CATEGORIES
 _MAX_CHOICE_CATEGORIES = 255
-_MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
-# DBS statement footer that the PDF parser sometimes appends to (or substitutes for) the merchant.
-_STATEMENT_FOOTER = re.compile(r"\bsg\d{8,} \d{2} \d{4} dbs co reg\b.*")
-_DAY_MONTH = re.compile(rf"\b\d{{1,2}} (?:{_MONTHS})\b")
-# Bank wording that says how the money moved, not who it went to.
-_BOILERPLATE_TOKENS = frozenset(
-    """
-    debit card transaction misc dr cr purchase point of sale nets qr payment payments fast receipt paynow
-    transfer funds trf inward giro ibg collection collections via to from othr other ref no xx uen mobile
-    si sg sgp singapore pte ltd
-    """.split()
-)
-
-
-def merchant_key(description: str) -> str:
-    """Who a transaction is with: the description minus dates, card numbers, references and bank boilerplate.
-
-    Returns "" when nothing but boilerplate is left (e.g. "Funds Transfer").
-    """
-    text = _DAY_MONTH.sub(" ", _STATEMENT_FOOTER.sub(" ", normalize_description(description)))
-    tokens = [
-        token
-        for token in text.split()
-        if len(token) > 1 and not any(char.isdigit() for char in token) and token not in _BOILERPLATE_TOKENS
-    ]
-    return " ".join(tokens)
-
-
-def _memory_key(description: str) -> str:
-    return merchant_key(description) or normalize_description(description)
 
 
 def _build_memory_lookup(memory_df: pd.DataFrame, valid_categories: list[str]) -> dict[str, str]:
@@ -47,7 +16,7 @@ def _build_memory_lookup(memory_df: pd.DataFrame, valid_categories: list[str]) -
     rows_by_key: dict[str, list[tuple[bool, str, str]]] = defaultdict(list)
     for row in memory_df.to_dict("records"):
         category = str(row.get("category", ""))
-        key = _memory_key(str(row.get("normalized_description", "")))
+        key = memory_key(str(row.get("normalized_description", "")))
         if key and category in valid_categories:
             rows_by_key[key].append((row.get("source") == "manual", category, str(row.get("updated_at", ""))))
 
@@ -130,7 +99,7 @@ def categorize_transactions(
 
     memory_lookup = _build_memory_lookup(memory_df, valid_categories)
     for idx, description in enumerate(descriptions):
-        matched_category = memory_lookup.get(_memory_key(str(description)))
+        matched_category = memory_lookup.get(memory_key(str(description)))
         if matched_category is None:
             unmatched_indices.append(idx)
             unmatched_descriptions.append(str(description))
