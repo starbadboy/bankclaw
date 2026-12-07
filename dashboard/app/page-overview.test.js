@@ -40,7 +40,7 @@ function overview(range, transactions, now = "2026-04-15T12:00:00") {
 const transactions = [
   ["2025-11-30", -5], ["2025-12-01", 10], ["2026-01-31", -20],
   ["2026-02-01", 30], ["2026-03-01", -40], ["2026-03-31", 50], ["2026-04-01", -60],
-].map(([date, amount], id) => ({ id, date, amount, description: "Test", category: "Shopping" }));
+].map(([date, amount], id) => ({ id, date, amount, description: "Test", category: amount > 0 ? "income" : "shopping" }));
 
 for (const [range, label, income, spend, first, last] of [
   ["last_month", "Last month", 50, 40, "2026-03-01", "2026-03-31"],
@@ -94,9 +94,10 @@ test("cash-flow totals and graph leave out transfers between own accounts", () =
     { date: "2026-03-11T00:00:00.000Z", amount: -40, category: "food", description: "Test" },
     { date: "2026-03-12T00:00:00.000Z", amount: -3000, category: "transfer", description: "Test" },
     { date: "2026-03-12T00:00:00.000Z", amount: 3000, category: "transfer", description: "Test" },
+    { date: "2026-03-13T00:00:00.000Z", amount: 15, category: "food", description: "Test" }, // refund
   ]);
   assert.equal(result.amounts["Money in"], result.format(5000, false));
-  assert.equal(result.amounts["Money out"], result.format(-40, false));
+  assert.equal(result.amounts["Money out"], result.format(-25, false));
   assert.equal(result.flow.reduce((sum, day) => sum + day.income, 0), 5000);
-  assert.equal(result.flow.reduce((sum, day) => sum + day.spend, 0), 40);
+  assert.equal(result.flow.reduce((sum, day) => sum + day.spend, 0), 25);
 });

@@ -244,7 +244,7 @@ function CategoryTrendChart({ months, series, height = 280, privacy = false }) {
 function detectRecurring(transactions) {
   const map = new Map();
   transactions.forEach((t) => {
-    if (t.amount >= 0) return; // expenses only
+    if (t.amount >= 0 || t.category === "transfer") return; // expenses only, and a transfer is not a charge
     const key = t.description.trim().toLowerCase();
     if (!map.has(key)) map.set(key, { name: t.description, entries: [] });
     map.get(key).entries.push({ date: new Date(t.date), amount: -t.amount });
@@ -320,13 +320,14 @@ function InsightsPage({ transactions, privacy }) {
   const months = useMemoIN(() => {
     const bucketMap = new Map();
     filtered.forEach((t) => {
-      if (t.amount < 0 && excludedCats.has(t.category)) return;
+      const flow = cashFlowOf(t);
+      if (flow.spend && excludedCats.has(t.category)) return;
       const d = new Date(t.date);
       const key = `${d.getFullYear()}-${String(d.getMonth()).padStart(2,"0")}`;
       const label = d.toLocaleDateString("en-GB", { month: "short" }).toUpperCase();
       if (!bucketMap.has(key)) bucketMap.set(key, { key, label, income: 0, spend: 0 });
       const b = bucketMap.get(key);
-      if (t.amount > 0) b.income += t.amount; else b.spend += -t.amount;
+      b.income += flow.income; b.spend += flow.spend;
     });
     return [...bucketMap.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
@@ -391,11 +392,11 @@ function InsightsPage({ transactions, privacy }) {
   const trendCatTotals = useMemoIN(() => {
     const map = new Map();
     trendTxns.forEach((t) => {
-      if (t.amount >= 0) return;
-      if (t.category === "transfer") return;
-      map.set(t.category, (map.get(t.category) || 0) + -t.amount);
+      const { spend } = cashFlowOf(t);
+      if (spend) map.set(t.category, (map.get(t.category) || 0) + spend);
     });
     return [...map.entries()]
+      .filter(([, total]) => total > 0)
       .map(([id, total]) => ({ id, total, cat: getCatInfo(id) }))
       .sort((a, b) => b.total - a.total);
   }, [trendTxns]);
@@ -420,12 +421,12 @@ function InsightsPage({ transactions, privacy }) {
       if (effectiveTrendCats.has(id)) perCat.set(id, new Array(trendMonths.length).fill(0));
     });
     trendTxns.forEach((t) => {
-      if (t.amount >= 0 || t.category === "transfer") return;
-      if (!effectiveTrendCats.has(t.category)) return;
+      const { spend } = cashFlowOf(t);
+      if (!spend || !perCat.has(t.category)) return;
       const d = new Date(t.date);
       const i = idxByKey.get(_ctMonthKey(d));
       if (i == null) return;
-      perCat.get(t.category)[i] += -t.amount;
+      perCat.get(t.category)[i] += spend;
     });
     return [...perCat.entries()].map(([id, values]) => {
       const colorIdx = orderedIds.indexOf(id);

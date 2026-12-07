@@ -59,8 +59,9 @@ function overviewFlow(txns, rangeId) {
     day.setHours(0, 0, 0, 0);
     const bucket = buckets.get(day.getTime());
     if (bucket) {
-      if (t.amount > 0) bucket.income += t.amount;
-      else bucket.spend += -t.amount;
+      const flow = cashFlowOf(t);
+      bucket.income += flow.income;
+      bucket.spend += flow.spend;
     }
   });
   return [...buckets.values()];
@@ -71,15 +72,13 @@ function OverviewPage({ transactions, privacy, onNav, onOpenTx }) {
   const [showRangeMenu, setShowRangeMenu] = useStateOV(false);
 
   const catTxns = useMemoOV(() => filterByRange(transactions, catRange), [transactions, catRange]);
-  // Moves between the household's own accounts are neither income nor spending.
-  const flowTxns = useMemoOV(() => catTxns.filter((t) => t.category !== "transfer"), [catTxns]);
   const recent = useMemoOV(
     () => [...transactions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 8),
     [transactions],
   );
   const totals = useMemoOV(() => totalsFor(transactions), [transactions]);
-  const periodTotals = useMemoOV(() => totalsFor(flowTxns), [flowTxns]);
-  const flow = useMemoOV(() => overviewFlow(flowTxns, catRange), [flowTxns, catRange]);
+  const periodTotals = useMemoOV(() => cashFlowTotals(catTxns), [catTxns]);
+  const flow = useMemoOV(() => overviewFlow(catTxns, catRange), [catTxns, catRange]);
   const byCat = useMemoOV(() => spendByCategory(catTxns).slice(0, 6), [catTxns]);
   const topSpend = byCat[0]?.total || 1;
   const activeRange = _OV_RANGES.find((r) => r.id === catRange);
@@ -89,7 +88,7 @@ function OverviewPage({ transactions, privacy, onNav, onOpenTx }) {
     const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const lastMonth = transactions.filter((t) => {
       const d = new Date(t.date);
-      return d.getFullYear() === lm.getFullYear() && d.getMonth() === lm.getMonth();
+      return t.category !== "transfer" && d.getFullYear() === lm.getFullYear() && d.getMonth() === lm.getMonth();
     });
     const biggest = lastMonth.filter(t => t.amount < 0).sort((a, b) => a.amount - b.amount)[0];
     const merchantMap = new Map();
@@ -99,11 +98,11 @@ function OverviewPage({ transactions, privacy, onNav, onOpenTx }) {
     });
     const topM = [...merchantMap.entries()].sort((a, b) => b[1].total - a[1].total)[0];
     const spendDays = new Date(lm.getFullYear(), lm.getMonth() + 1, 0).getDate();
-    const totalSpend = lastMonth.filter(t => t.amount < 0).reduce((s, t) => s - t.amount, 0);
+    const totalSpend = cashFlowTotals(lastMonth).spend;
     const avgDaily = spendDays > 0 ? totalSpend / spendDays : 0;
     // Recurring: descriptions appearing in 2+ distinct months
     const descMonths = new Map();
-    transactions.filter(t => t.amount < 0).forEach(t => {
+    transactions.filter(t => t.amount < 0 && t.category !== "transfer").forEach(t => {
       const key = t.description.trim().toLowerCase();
       if (!descMonths.has(key)) descMonths.set(key, new Set());
       const d = new Date(t.date);

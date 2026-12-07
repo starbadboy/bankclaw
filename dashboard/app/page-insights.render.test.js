@@ -37,6 +37,21 @@ test("insights renders the unmatched transfer and not the paired ones", () => {
   assert.doesNotMatch(before, /TO SAVINGS|REVOLUT TOP-UP/); // transfers are not merchants
 });
 
+test("insights cash-flow bars follow the rule: no transfers, refunds reduce spending", () => {
+  let bars;
+  const original = global.Bars;
+  global.Bars = (props) => { bars = props; return null; };
+  try {
+    renderToStaticMarkup(React.createElement(InsightsPage, { privacy: false, transactions: [
+      tx(1, 5000, "income", "SALARY"), tx(2, -100, "food", "KOUFU"), tx(3, 30, "food", "KOUFU REFUND"),
+      tx(4, -900, "transfer", "TO SAVINGS"),
+    ] }));
+  } finally { global.Bars = original; }
+  const month = bars.data.at(-1);
+  assert.equal(month.income, 5000);
+  assert.equal(month.spend, 70);
+});
+
 test("insights renders with no transactions", () => {
   assert.ok(renderToStaticMarkup(React.createElement(InsightsPage, { privacy: false, transactions: [] })));
 });
