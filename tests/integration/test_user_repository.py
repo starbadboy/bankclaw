@@ -339,3 +339,44 @@ def test_save_custom_category_rejects_invalid_names(name):
 def test_archive_custom_category_rejects_invalid_names(name):
     with pytest.raises(ValueError):
         archive_custom_category(name, user_email="u@example.com")
+
+
+def _memory_collection(manual_keys=()):
+    collection = MagicMock()
+    collection.find.return_value = [{"normalized_description": key} for key in manual_keys]
+    db = MagicMock()
+    db.__getitem__.return_value = collection
+    return collection, db
+
+
+def test_save_category_memory_auto_does_not_store_other():
+    memory_df = pd.DataFrame([
+        {"description": "GRAB TAXI", "category": "Transport"},
+        {"description": "MYSTERY SHOP", "category": "Other"},
+    ])
+    collection, db = _memory_collection()
+
+    with patch("webapp.repository.get_db", return_value=db):
+        saved_count = save_category_memory(memory_df, user_email="u@example.com", source="auto")
+
+    assert saved_count == 1
+    operations = collection.bulk_write.call_args.args[0]
+    assert [op._filter["normalized_description"] for op in operations] == ["grab taxi"]
+
+
+def test_save_category_memory_auto_does_not_overwrite_manual_rows():
+    memory_df = pd.DataFrame([
+        {"description": "GRAB TAXI", "category": "Food & Dining"},
+        {"description": "NTUC FAIRPRICE", "category": "Shopping"},
+    ])
+    collection, db = _memory_collection(manual_keys=["grab taxi"])
+
+    with patch("webapp.repository.get_db", return_value=db):
+        saved_count = save_category_memory(memory_df, user_email="u@example.com", source="auto")
+
+    assert saved_count == 1
+    operations = collection.bulk_write.call_args.args[0]
+    assert [op._filter["normalized_description"] for op in operations] == ["ntuc fairprice"]
+    manual_filter = collection.find.call_args.args[0]
+    assert manual_filter["user_email"] == "u@example.com"
+    assert manual_filter["source"] == "manual"

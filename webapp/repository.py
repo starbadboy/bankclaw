@@ -135,6 +135,25 @@ def save_category_memory(
             "category": str(row["category"]),
         }
 
+    if source == "auto":
+        # An auto guess never replaces a manual decision, and "Other" teaches the matcher nothing.
+        manual_keys = {
+            doc["normalized_description"]
+            for doc in collection.find(
+                {
+                    "user_email": user_email,
+                    "source": "manual",
+                    "normalized_description": {"$in": list(normalized_rows)},
+                },
+                {"_id": 0, "normalized_description": 1},
+            )
+        }
+        normalized_rows = {
+            key: row
+            for key, row in normalized_rows.items()
+            if key not in manual_keys and row["category"] != "Other"
+        }
+
     saved_count = 0
     operations: list[UpdateOne] = []
     for normalized_description, row in normalized_rows.items():

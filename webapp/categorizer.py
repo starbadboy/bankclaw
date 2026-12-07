@@ -1,5 +1,6 @@
 import os
-from difflib import SequenceMatcher
+import re
+from collections import Counter, defaultdict
 
 import pandas as pd
 from typesafe_sdk import Choice, TypeSafeClient
@@ -8,77 +9,55 @@ from webapp.category_definitions import DEFAULT_CATEGORIES
 from webapp.repository import get_category_memory, normalize_description
 
 VALID_CATEGORIES = DEFAULT_CATEGORIES
-_MEMORY_MATCH_THRESHOLD = 0.70
 _MAX_CHOICE_CATEGORIES = 255
-_GENERIC_MEMORY_TOKENS = {
-    "fast",
-    "payment",
-    "transfer",
-    "to",
-    "from",
-    "received",
-    "via",
-}
+_MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
+# DBS statement footer that the PDF parser sometimes appends to (or substitutes for) the merchant.
+_STATEMENT_FOOTER = re.compile(r"\bsg\d{8,} \d{2} \d{4} dbs co reg\b.*")
+_DAY_MONTH = re.compile(rf"\b\d{{1,2}} (?:{_MONTHS})\b")
+# Bank wording that says how the money moved, not who it went to.
+_BOILERPLATE_TOKENS = frozenset(
+    """
+    debit card transaction misc dr cr purchase point of sale nets qr payment payments fast receipt paynow
+    transfer funds trf inward giro ibg collection collections via to from othr other ref no xx uen mobile
+    si sg sgp singapore pte ltd
+    """.split()
+)
 
 
-def _token_overlap_ratio(left: str, right: str) -> float:
-    left_tokens = {token for token in left.split() if token not in _GENERIC_MEMORY_TOKENS}
-    right_tokens = {token for token in right.split() if token not in _GENERIC_MEMORY_TOKENS}
-    if not left_tokens or not right_tokens:
-        return 0.0
-    return len(left_tokens & right_tokens) / min(len(left_tokens), len(right_tokens))
+def merchant_key(description: str) -> str:
+    """Who a transaction is with: the description minus dates, card numbers, references and bank boilerplate.
+
+    Returns "" when nothing but boilerplate is left (e.g. "Funds Transfer").
+    """
+    text = _DAY_MONTH.sub(" ", _STATEMENT_FOOTER.sub(" ", normalize_description(description)))
+    tokens = [
+        token
+        for token in text.split()
+        if len(token) > 1 and not any(char.isdigit() for char in token) and token not in _BOILERPLATE_TOKENS
+    ]
+    return " ".join(tokens)
 
 
-def _is_better_memory_match(score: float, updated_at: str, best_score: float, best_updated_at: str) -> bool:
-    return score > best_score or (score == best_score and updated_at > best_updated_at)
+def _memory_key(description: str) -> str:
+    return merchant_key(description) or normalize_description(description)
 
 
-def _valid_memory_category(raw_category: object, valid_categories: list[str]) -> str | None:
-    category = str(raw_category)
-    return category if category in valid_categories else None
+def _build_memory_lookup(memory_df: pd.DataFrame, valid_categories: list[str]) -> dict[str, str]:
+    """One category per merchant: manual rows outrank auto guesses, then the majority, then the most recent."""
+    rows_by_key: dict[str, list[tuple[bool, str, str]]] = defaultdict(list)
+    for row in memory_df.to_dict("records"):
+        category = str(row.get("category", ""))
+        key = _memory_key(str(row.get("normalized_description", "")))
+        if key and category in valid_categories:
+            rows_by_key[key].append((row.get("source") == "manual", category, str(row.get("updated_at", ""))))
 
-
-def _match_memory_category(description: str, memory_df: pd.DataFrame, valid_categories: list[str]) -> str | None:
-    if memory_df.empty:
-        return None
-
-    normalized_description = normalize_description(description)
-    if not normalized_description:
-        return None
-
-    exact_matches = memory_df.loc[memory_df["normalized_description"] == normalized_description]
-    if not exact_matches.empty:
-        return _valid_memory_category(exact_matches.iloc[-1]["category"], valid_categories)
-
-    best_category = None
-    best_score = 0.0
-    best_updated_at = ""
-
-    for _, row in memory_df.iterrows():
-        candidate_description = str(row.get("normalized_description", ""))
-        if not candidate_description:
-            continue
-
-        score = SequenceMatcher(None, normalized_description, candidate_description).ratio()
-        token_overlap = _token_overlap_ratio(normalized_description, candidate_description)
-        updated_at = str(row.get("updated_at", ""))
-        if token_overlap < _MEMORY_MATCH_THRESHOLD:
-            continue
-
-        candidate_category = _valid_memory_category(row["category"], valid_categories)
-        if candidate_category is None:
-            continue
-        if not _is_better_memory_match(score, updated_at, best_score, best_updated_at):
-            continue
-
-        best_score = score
-        best_category = candidate_category
-        best_updated_at = updated_at
-
-    if best_score >= _MEMORY_MATCH_THRESHOLD:
-        return best_category
-
-    return None
+    lookup: dict[str, str] = {}
+    for key, rows in rows_by_key.items():
+        trusted = [row for row in rows if row[0]] or rows
+        counts = Counter(category for _, category, _ in trusted)
+        latest = {category: updated_at for _, category, updated_at in sorted(trusted, key=lambda row: row[2])}
+        lookup[key] = max(counts, key=lambda category: (counts[category], latest[category]))
+    return lookup
 
 
 def _categorize_unmatched(
@@ -149,8 +128,9 @@ def categorize_transactions(
     unmatched_descriptions: list[str] = []
     unmatched_indices: list[int] = []
 
+    memory_lookup = _build_memory_lookup(memory_df, valid_categories)
     for idx, description in enumerate(descriptions):
-        matched_category = _match_memory_category(str(description), memory_df, valid_categories)
+        matched_category = memory_lookup.get(_memory_key(str(description)))
         if matched_category is None:
             unmatched_indices.append(idx)
             unmatched_descriptions.append(str(description))

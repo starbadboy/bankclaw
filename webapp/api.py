@@ -326,6 +326,14 @@ async def patch_transaction_category(request: Request, user: str = Depends(_curr
         bank=tx["bank"],
         category=category,
     )
+    try:
+        save_category_memory(
+            pd.DataFrame([{"description": str(tx["description"]), "category": str(category)}]),
+            user_email=user,
+            source="manual",
+        )
+    except Exception as exc:  # noqa: BLE001 — the edit itself succeeded; losing the memory row is not fatal
+        logging.getLogger(__name__).warning("category memory save failed for %s: %r", user, exc)
     return {"modified": modified}
 
 
@@ -911,7 +919,8 @@ async def import_statements(
     if do_categorize:
         try:
             from webapp.categorizer import categorize_transactions  # noqa: PLC0415
-            combined = categorize_transactions(combined, user_email=user)
+            allowed_categories = get_effective_categories(user) if _MONGO else None
+            combined = categorize_transactions(combined, user_email=user, allowed_categories=allowed_categories)
         except Exception:  # noqa: BLE001
             combined["category"] = "Other"
     else:

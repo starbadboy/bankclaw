@@ -4,7 +4,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from webapp.categorizer import VALID_CATEGORIES, categorize_transactions
+from webapp.categorizer import VALID_CATEGORIES, categorize_transactions, merchant_key
+from webapp.repository import normalize_description
 
 
 def make_response(*categories, start=0):
@@ -306,3 +307,110 @@ def test_categorize_requires_other_in_allowed_categories(monkeypatch):
 
     with pytest.raises(ValueError, match="allowed_categories must include 'Other'"):
         categorize_transactions(df, allowed_categories=["Transport", "Pet Care"])
+
+
+@pytest.mark.parametrize(
+    ("description", "expected"),
+    [
+        ("Debit Card transaction LAZADA SG SINGAPORE SGP 09FEB 1111-2222-3333-4444 000002064909493", "lazada"),
+        ("Misc DR-Debit Card 26 SEP 0133 6358505 Lazada SG SINGAPORE SG", "lazada"),
+        ("DEBIT PURCHASE 24/02/26 xx-1234 Tesla Motors Singapore S", "tesla motors"),
+        ("DEBIT PURCHASE 11/08/27 xx-1234 Tesla Motors Singapore S", "tesla motors"),
+        ("KOUFU PTE LTD Singapore Ref No. : 75420896143109170702205", "koufu"),
+        ("NETS QR 69706501 NETS QR PURCHASE HE LIN 1", "he lin"),
+        ("FAST PAYMENT via PayNow-UEN to Qashier-560 MACP OTHR-qsb-sqr-sg-382501193 139", "qashier macp qsb sqr"),
+        ("Inward DR - GIRO TAXS S1234567H IRAS Income Tax", "taxs iras income tax"),
+        (
+            "Debit Card transaction SHENG SIONG SUPERMARKE SI SGP 31MAR SG40020000876 (08/2014) "
+            "DBS Co. Reg. No. 196800306E GST Reg No: MR-8500180-3 / POSB Biz Reg No. 52880148A",
+            "sheng siong supermarke",
+        ),
+        ("Interest Earned", "interest earned"),
+        ("Funds Transfer", ""),
+    ],
+)
+def test_merchant_key_strips_dates_cards_references_and_boilerplate(description, expected):
+    assert merchant_key(description) == expected
+
+
+def _memory(*rows):
+    return pd.DataFrame([
+        {
+            "normalized_description": normalize_description(description),
+            "last_raw_description": description,
+            "category": category,
+            "source": source,
+            "updated_at": f"2026-03-{idx + 1:02d}T00:00:00Z",
+        }
+        for idx, (description, category, source) in enumerate(rows)
+    ])
+
+
+def _categorize_from_memory(description, memory_df, **kwargs):
+    df = pd.DataFrame([{"date": "2024-01-15", "description": description, "amount": -12.50, "bank": "DBS"}])
+    with patch("webapp.categorizer.get_category_memory", return_value=memory_df), \
+         patch("webapp.categorizer.TypeSafeClient") as MockTypeSafeClient:
+        mock_client = MagicMock()
+        mock_client.system_one.return_value = make_response("Other")
+        MockTypeSafeClient.return_value.__enter__.return_value = mock_client
+        result = categorize_transactions(df, user_email="user@example.com", **kwargs)
+    return result["category"].iloc[0], mock_client.system_one.call_count
+
+
+def test_categorize_matches_same_merchant_on_a_different_date_and_card(monkeypatch):
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    memory_df = _memory(("DEBIT PURCHASE 24/02/26 xx-1234 Tesla Motors Singapore S", "Transport", "manual"))
+
+    category, ai_calls = _categorize_from_memory("DEBIT PURCHASE 03/11/27 xx-9999 Tesla Motors Singapore S", memory_df)
+
+    assert (category, ai_calls) == ("Transport", 0)
+
+
+def test_categorize_does_not_match_a_different_merchant_sharing_boilerplate(monkeypatch):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    memory_df = _memory(
+        ("Debit Card transaction CHAGEE SINGAPORE SGP 05FEB 1111-2222-3333-4444 000002064909493", "Food & Dining", "manual")
+    )
+
+    category, ai_calls = _categorize_from_memory(
+        "Debit Card transaction LAZADA SG SINGAPORE SGP 05FEB 1111-2222-3333-4444 000002064909777", memory_df
+    )
+
+    assert (category, ai_calls) == ("Other", 1)
+
+
+def test_categorize_prefers_manual_memory_over_more_numerous_auto_guesses(monkeypatch):
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    memory_df = _memory(
+        ("DEBIT PURCHASE 01/02/26 xx-1234 Tesla Motors Singapore S", "Transport", "manual"),
+        ("DEBIT PURCHASE 02/02/26 xx-1234 Tesla Motors Singapore S", "Shopping", "auto"),
+        ("DEBIT PURCHASE 03/02/26 xx-1234 Tesla Motors Singapore S", "Shopping", "auto"),
+    )
+
+    category, _ = _categorize_from_memory("DEBIT PURCHASE 09/09/26 xx-1234 Tesla Motors Singapore S", memory_df)
+
+    assert category == "Transport"
+
+
+def test_categorize_uses_majority_then_most_recent_memory_for_a_merchant(monkeypatch):
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    majority = _memory(
+        ("KOUFU PTE LTD Singapore Ref No. : 111", "Food & Dining", "auto"),
+        ("KOUFU PTE LTD Singapore Ref No. : 222", "Food & Dining", "auto"),
+        ("KOUFU PTE LTD Singapore Ref No. : 333", "Shopping", "auto"),
+    )
+    tie = _memory(
+        ("KOUFU PTE LTD Singapore Ref No. : 111", "Food & Dining", "auto"),
+        ("KOUFU PTE LTD Singapore Ref No. : 333", "Shopping", "auto"),
+    )
+
+    assert _categorize_from_memory("KOUFU PTE LTD Singapore Ref No. : 999", majority)[0] == "Food & Dining"
+    assert _categorize_from_memory("KOUFU PTE LTD Singapore Ref No. : 999", tie)[0] == "Shopping"
+
+
+def test_categorize_matches_description_without_a_merchant_only_exactly(monkeypatch):
+    monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
+    memory_df = _memory(("Funds Transfer", "Transfer", "manual"))
+
+    assert _categorize_from_memory("Funds Transfer", memory_df) == ("Transfer", 0)
+    assert _categorize_from_memory("Funds Trf - FAST PIB2510177880736291", memory_df) == ("Other", 1)
