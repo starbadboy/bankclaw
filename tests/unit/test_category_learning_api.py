@@ -56,7 +56,7 @@ def test_import_offers_the_users_custom_categories():
         patch("webapp.api._MONGO", True),
         patch("webapp.api.get_effective_categories", return_value=categories) as effective,
         patch("webapp.api.ensure_main_profile", return_value={"id": "main"}),
-        patch("webapp.api.save_transactions", return_value=1),
+        patch("webapp.api.save_transactions", return_value=1) as save,
         patch("webapp.api.save_category_memory"),
         patch("webapp.categorizer.categorize_transactions", side_effect=categorize) as categorizer,
         TestClient(app) as browser_api,
@@ -71,3 +71,5 @@ def test_import_offers_the_users_custom_categories():
     effective.assert_called_once_with(USER)
     assert categorizer.call_args.kwargs == {"user_email": USER, "allowed_categories": categories}
     assert isinstance(categorizer.call_args.args[0], pd.DataFrame)
+    # identical rows of one statement are numbered so saving keeps them apart
+    assert "seq" in save.call_args.args[0].columns

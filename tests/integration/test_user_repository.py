@@ -13,6 +13,8 @@ from webapp.repository import (
     save_category_memory,
     save_custom_category,
     save_transactions,
+    update_transaction_category,
+    with_occurrence_seq,
 )
 from webapp.user_repository import authenticate_user, create_user
 
@@ -380,3 +382,89 @@ def test_save_category_memory_auto_does_not_overwrite_manual_rows():
     manual_filter = collection.find.call_args.args[0]
     assert manual_filter["user_email"] == "u@example.com"
     assert manual_filter["source"] == "manual"
+
+
+def _two_identical_topups():
+    return pd.DataFrame([
+        {"date": "2026-09-04", "description": "Deposit", "amount": 500.0, "bank": "Revolut", "category": "Transfer"},
+        {"date": "2026-09-04", "description": "Coffee", "amount": -5.0, "bank": "Revolut", "category": "Food & Dining"},
+        {"date": "2026-09-04", "description": "Deposit", "amount": 500.0, "bank": "Revolut", "category": "Transfer"},
+    ])
+
+
+def _saved_operations(df):
+    collection, db = _memory_collection()
+    with patch("webapp.repository.get_db", return_value=db):
+        save_transactions(df, user_email="u@example.com")
+    return collection, collection.bulk_write.call_args.args[0]
+
+
+def test_with_occurrence_seq_numbers_identical_rows_within_a_statement():
+    assert list(with_occurrence_seq(_two_identical_topups())["seq"]) == [0, 0, 1]
+
+
+def test_save_transactions_keeps_identical_rows_of_one_statement_apart():
+    _, operations = _saved_operations(with_occurrence_seq(_two_identical_topups()))
+
+    assert [op._doc["$set"]["seq"] for op in operations] == [0, 0, 1]
+    assert operations[2]._filter["seq"] == 1
+    assert operations[0]._filter != operations[2]._filter
+
+
+def test_save_transactions_first_occurrence_adopts_rows_saved_before_seq_existed():
+    _, operations = _saved_operations(with_occurrence_seq(_two_identical_topups()))
+
+    assert operations[0]._filter["seq"] == {"$in": [0, None]}
+
+
+def test_save_transactions_without_seq_column_treats_every_row_as_first_occurrence():
+    _, operations = _saved_operations(_two_identical_topups())
+
+    assert [op._doc["$set"]["seq"] for op in operations] == [0, 0, 0]
+
+
+def test_save_transactions_replaces_the_unique_index_with_one_that_includes_seq():
+    collection, _ = _saved_operations(_sample_df())
+
+    assert ("seq", 1) in collection.create_index.call_args[0][0]
+    assert collection.create_index.call_args[1]["unique"] is True
+    dropped = collection.drop_index.call_args.args[0]
+    assert ("seq", 1) not in dropped
+    assert ("description", 1) in dropped
+
+
+def test_save_transactions_tolerates_the_old_index_already_being_gone():
+    from pymongo.errors import OperationFailure
+
+    collection, db = _memory_collection()
+    collection.drop_index.side_effect = OperationFailure("index not found", code=27)
+
+    with patch("webapp.repository.get_db", return_value=db):
+        assert save_transactions(_sample_df(), user_email="u@example.com") == 1
+
+
+def test_loaded_transactions_do_not_expose_seq():
+    collection, db = _memory_collection()
+
+    with patch("webapp.repository.get_db", return_value=db):
+        get_transactions_by_date_range("2024-01-01", "2024-01-31", user_email="u@example.com")
+
+    assert collection.find.call_args.args[1] == {"_id": 0, "seq": 0}
+
+
+def test_category_update_applies_to_every_identical_transaction():
+    collection, db = _memory_collection()
+    collection.update_many.return_value.modified_count = 2
+
+    with patch("webapp.repository.get_db", return_value=db):
+        modified = update_transaction_category(
+            user_email="u@example.com",
+            date="2026-09-04",
+            description="Deposit",
+            amount=500.0,
+            bank="Revolut",
+            category="Transfer",
+        )
+
+    assert modified == 2
+    assert "seq" not in collection.update_many.call_args.args[0]

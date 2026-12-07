@@ -1,8 +1,10 @@
+from contextlib import suppress
 from datetime import datetime, timezone
 import re
 
 import pandas as pd
 from pymongo import ASCENDING, UpdateOne
+from pymongo.errors import OperationFailure
 
 from webapp.db import get_db
 
@@ -39,6 +41,24 @@ def _normalize_category_name(name: str) -> str:
     return " ".join(name.split()).casefold()
 
 
+_TRANSACTION_IDENTITY_INDEX = [
+    ("user_email", ASCENDING),
+    ("date", ASCENDING),
+    ("description", ASCENDING),
+    ("amount", ASCENDING),
+    ("bank", ASCENDING),
+]
+
+
+def with_occurrence_seq(df: pd.DataFrame) -> pd.DataFrame:
+    """Number identical rows of one statement 0, 1, 2… so two same-day, same-amount transactions both survive.
+
+    Call it per statement, not on several statements combined: the same transaction appearing in two
+    overlapping statements must stay occurrence 0 in both, so that it is still saved only once.
+    """
+    return df.assign(seq=df.groupby(["date", "description", "amount", "bank"]).cumcount())
+
+
 def save_transactions(
     df: pd.DataFrame,
     user_email: str,
@@ -51,31 +71,28 @@ def save_transactions(
     db = get_db()
     collection = db[_COLLECTION]
 
-    collection.create_index(
-        [
-            ("user_email", ASCENDING),
-            ("date", ASCENDING),
-            ("description", ASCENDING),
-            ("amount", ASCENDING),
-            ("bank", ASCENDING),
-        ],
-        unique=True,
-        background=True,
-    )
+    collection.create_index([*_TRANSACTION_IDENTITY_INDEX, ("seq", ASCENDING)], unique=True, background=True)
+    # The index from before `seq` existed would still reject the second of two identical rows.
+    with suppress(OperationFailure):  # already dropped
+        collection.drop_index(_TRANSACTION_IDENTITY_INDEX)
 
     saved_count = 0
     operations: list[UpdateOne] = []
     for _, row in df.iterrows():
         date_str = str(row["date"])
-        filter_doc = {
+        seq = int(row.get("seq", 0))
+        identity = {
             "user_email": user_email,
             "date": date_str,
             "description": str(row["description"]),
             "amount": float(row["amount"]),
             "bank": str(row["bank"]),
         }
+        # Rows saved before `seq` existed have none; the first occurrence adopts them instead of duplicating.
+        filter_doc = {**identity, "seq": seq or {"$in": [0, None]}}
         set_doc = {
-            **filter_doc,
+            **identity,
+            "seq": seq,
             "category": str(row.get("category", "Other")),
             "saved_at": datetime.now(tz=timezone.utc).isoformat(),
         }
@@ -323,7 +340,7 @@ def get_transactions_by_date_range(
         else:
             query["profile_id"] = profile_id
 
-    cursor = collection.find(query, {"_id": 0}, sort=[("date", ASCENDING)])
+    cursor = collection.find(query, {"_id": 0, "seq": 0}, sort=[("date", ASCENDING)])
     records = list(cursor)
 
     if not records:
@@ -402,7 +419,8 @@ def update_transaction_category(
 ) -> int:
     db = get_db()
     collection = db[_COLLECTION]
-    result = collection.update_one(
+    # update_many: identical transactions (same day, description, amount, bank) share a category
+    result = collection.update_many(
         {
             "user_email": user_email,
             "date": str(date),

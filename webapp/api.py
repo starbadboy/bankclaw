@@ -40,6 +40,7 @@ try:
         save_custom_category,
         save_transactions,
         update_transaction_category,
+        with_occurrence_seq,
     )
     from webapp.profile_repository import (
         create_profile,
@@ -887,6 +888,9 @@ async def import_statements(
                 for t in result.file.transactions
             ]
             df = pd.DataFrame(rows)
+            if _MONGO and rows:
+                # numbered per statement so two identical same-day rows are both saved
+                df = with_occurrence_seq(df)
             return (
                 {
                     "filename": filename,
