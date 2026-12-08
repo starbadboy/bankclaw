@@ -548,3 +548,29 @@ test("category trend chart: a line and a dashed monthly-average line per categor
   assert.match(tip, /Selected total: 150\.00/);
   assert.match(categoryTrendChartOption(months, series, CHART_COLORS, true).tooltip.formatter([{ dataIndex: 0 }]), /Selected total: ••••/);
 });
+
+test("value trend chart: one line, sparse x labels, padded y range, date-and-value tooltip, last point labelled", () => {
+  const data = [
+    { label: "Sep", value: 100000, date: "2026-09-30" },
+    { label: "", value: 104000, date: "2026-10-15" },
+    { label: "Nov", value: 110000, date: "2026-11-30" },
+  ];
+  const option = valueTrendChartOption(data, CHART_COLORS);
+  assert.deepEqual(option.xAxis.data, ["SEP", "", "NOV"]);
+  assert.deepEqual(option.series[0].data.map((p) => p.value), [100000, 104000, 110000]);
+  assert.deepEqual([option.yAxis.min, option.yAxis.max], [90000, 120000]);        // default: pad by the full range
+  assert.equal(option.yAxis.axisLabel.formatter(110000), "110k");
+  assert.equal(option.tooltip.formatter([{ dataIndex: 1 }]), "2026-10-15 · S$ 104,000");
+  assert.equal(option.series[0].data[2].label.formatter(), "S$ 110,000");
+  assert.equal(option.series[0].data[1].label, undefined);
+
+  const hugging = valueTrendChartOption(data, CHART_COLORS, { padFraction: 0.08, fmtTick: (v) => v.toFixed(1), fmtValue: (v) => v.toFixed(2) });
+  assert.deepEqual([hugging.yAxis.min, hugging.yAxis.max], [99200, 110800]);
+  assert.equal(hugging.yAxis.axisLabel.formatter(99200), "99200.0");
+  assert.equal(hugging.tooltip.formatter([{ dataIndex: 0 }]), "2026-09-30 · S$ 100000.00");
+});
+
+test("value trend chart: a flat series still gets a y range", () => {
+  const option = valueTrendChartOption([{ label: "A", value: 5, date: "d" }, { label: "B", value: 5, date: "e" }], CHART_COLORS, { padFraction: 0.08 });
+  assert.ok(option.yAxis.max > option.yAxis.min);
+});

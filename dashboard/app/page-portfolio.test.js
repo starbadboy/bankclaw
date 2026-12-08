@@ -95,13 +95,6 @@ test("valuation panel lets the user set ticker and units through the asset PATCH
   assert.match(source, /onUpdateMarket/);
 });
 
-test("NetWorthChart skips empty x-labels and accepts a tick formatter", () => {
-  const chart = source.slice(source.indexOf("function NetWorthChart"), source.indexOf("function AddRowForm"));
-  assert.match(chart, /fmtTick/);
-  assert.match(chart, /d\.label &&|d\.label \?|filter\(\(d\) => d\.label\)/);
-  assert.doesNotMatch(chart, /\{Math\.round\(v \/ 1000\)\}k\s*<\/text>/);
-});
-
 test("valuation panel fetches market history and renders a Price/Value chart with a range pill", () => {
   assert.match(source, /apiFetchAssetMarketHistory\(/);
   assert.match(source, /buildHoldingChartData\(/);
@@ -112,29 +105,16 @@ test("valuation panel fetches market history and renders a Price/Value chart wit
   assert.match(source, /<NetWorthChart[^>]*fmtTick/);
 });
 
-test("NetWorthChart exposes padFraction and fmtValue with behaviour-preserving defaults", () => {
-  const chart = source.slice(source.indexOf("function NetWorthChart"), source.indexOf("function AddRowForm"));
-  assert.match(chart, /padFraction/);
-  assert.match(chart, /fmtValue = \(v\) => Math\.round\(v\)\.toLocaleString\("en-SG"\)/);
+test("holding chart hugs its line: NetWorthChart is given padFraction", () => {
   assert.match(source, /<NetWorthChart[^>]*padFraction=\{0\.08\}/);
 });
 
 test("holding market block is its own component with a padding floor and an empty-series hint", () => {
   assert.match(source, /function HoldingMarketPanel/);
   assert.match(source, /<HoldingMarketPanel key=\{item\.id\}/);
-  const chart = source.slice(source.indexOf("function NetWorthChart"), source.indexOf("function AddRowForm"));
-  assert.match(chart, /Number\.EPSILON/);
   assert.match(source, /No prices returned/);
   assert.match(source, /Units must be a number/);
   assert.doesNotMatch(source, /pf-market-(form|chart)/);
-});
-
-test("NetWorthChart shows a hover tooltip with the point's date and value", () => {
-  const chart = source.slice(source.indexOf("function NetWorthChart"), source.indexOf("function AddRowForm"));
-  assert.match(chart, /onMouseMove/);
-  assert.match(chart, /onMouseLeave/);
-  assert.match(chart, /hoverIdx/);
-  assert.match(chart, /\{hovered\.date\} · S\$ \{fmtValue\(hovered\.value\)\}/);
 });
 
 test("goal form offers three kinds and rows compute progress through the data helper", () => {

@@ -600,6 +600,40 @@ function categoryTrendChartOption(months, series, colors, privacy = false) {
   };
 }
 
+// A single value over time (net worth, a holding's price). `data` is [{ label, value, date }]; label may be empty.
+// padFraction null pads the y range by the full range (the net-worth look); e.g. 0.08 hugs the line.
+function valueTrendChartOption(data, colors, options = {}) {
+  const fmtTick = options.fmtTick || ((v) => `${Math.round(v / 1000)}k`);
+  const fmtValue = options.fmtValue || ((v) => Math.round(v).toLocaleString("en-SG"));
+  const values = data.map((d) => d.value);
+  const rawMax = Math.max(...values), rawMin = Math.min(...values);
+  const padding = options.padFraction == null
+    ? Math.max(1, rawMax - rawMin, Math.abs(rawMax) * 0.08, Math.abs(rawMin) * 0.08)
+    : Math.max(Math.abs(rawMax) * 1e-6, (rawMax - rawMin) * options.padFraction, Number.EPSILON); // a flat series still needs a range
+  const last = data.length - 1;
+  const ends = (i) => i === 0 || i === last;
+  return {
+    ..._CHART_BASE,
+    grid: { left: 12, right: 12, top: 28, bottom: 4, containLabel: true },
+    tooltip: {
+      trigger: "axis", ..._chartTooltip(colors),
+      formatter: (points) => { const d = data[points[0].dataIndex]; return `${_escapeHtml(d.date)} · S$ ${fmtValue(d.value)}`; },
+    },
+    xAxis: _categoryAxis(colors, data.map((d) => (d.label || "").toUpperCase()), {
+      boundaryGap: false, axisLabel: { color: colors.label, fontSize: 10, interval: 0, hideOverlap: true },
+    }),
+    yAxis: { ..._valueAxis(colors), position: "right", min: rawMin - padding, max: rawMax + padding, splitNumber: 4,
+      axisLabel: { color: colors.label, fontSize: 10, formatter: fmtTick } },
+    series: [{
+      type: "line", symbol: "circle", symbolSize: (_, point) => (ends(point.dataIndex) ? 7 : 0),
+      lineStyle: { width: 1.6, color: colors.accent }, itemStyle: { color: colors.accent }, areaStyle: { color: colors.accent, opacity: 0.14 },
+      data: data.map((d, i) => (i === last
+        ? { value: d.value, label: { show: true, position: "top", color: colors.accent, fontSize: 11, formatter: () => `S$ ${fmtValue(d.value)}` } }
+        : { value: d.value })),
+    }],
+  };
+}
+
 // ── Formatting ─────────────────────────────────────────────────────────────
 
 function fmtSGD(n, privacy = false) {
@@ -630,5 +664,5 @@ Object.assign(window, {
   BANKS, CATEGORIES, SUPPORTED_BANKS, TRANSACTIONS,
   totalsFor, cashFlowOf, cashFlowTotals, spendByCategory, dailyFlow, lastMonthFlow, findUnmatchedTransfers,
   buildPortfolioNetWorthHistory, getPortfolioItemSeries, computePortfolioPerformance, computeSpendingTrend, buildHoldingChartData, computeGoalProgress, projectGoal, pickNearestGoal,
-  fmtSGD, fmtDate, relDateGroup, fmtCompact, monthlyFlowChartOption, donutChartOption, dailyFlowChartOption, spendingTrendChartOption, categoryTrendChartOption,
+  fmtSGD, fmtDate, relDateGroup, fmtCompact, monthlyFlowChartOption, donutChartOption, dailyFlowChartOption, spendingTrendChartOption, categoryTrendChartOption, valueTrendChartOption,
 });
