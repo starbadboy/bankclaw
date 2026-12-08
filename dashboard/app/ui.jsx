@@ -187,45 +187,55 @@ function Ring({ segments, size = 180, thickness = 22, center }) {
   );
 }
 
+/* ========== Charts (ECharts) ========== */
+
+// A theme colour as rgb(), which is the form the chart library can parse (the CSS variables are oklch()).
+function themeColor(name) {
+  const ctx = (themeColor.ctx ||= document.createElement("canvas").getContext("2d", { willReadFrequently: true }));
+  ctx.clearRect(0, 0, 1, 1);
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function chartColors() {
+  return {
+    credit: themeColor("--credit"), debit: themeColor("--debit"), accent: themeColor("--accent"),
+    ink: themeColor("--ink"), label: themeColor("--ink-3"), rule: themeColor("--rule"), surface: themeColor("--surface"),
+  };
+}
+
+// Changes whenever the theme or accent is switched, so charts can pick up the new colours.
+function useThemeVersion() {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setVersion((v) => v + 1));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] });
+    return () => observer.disconnect();
+  }, []);
+  return version;
+}
+
+function EChart({ option, height = 220, privacy = false }) {
+  const ref = useRef(null);
+  const chart = useRef(null);
+  useEffect(() => {
+    chart.current = echarts.init(ref.current);
+    const resize = new ResizeObserver(() => chart.current.resize());
+    resize.observe(ref.current);
+    return () => { resize.disconnect(); chart.current.dispose(); };
+  }, []);
+  useEffect(() => { chart.current.setOption(option, true); }, [option]);
+  return <div ref={ref} style={{ height, filter: privacy ? "blur(8px)" : "none" }} />;
+}
+
 /* ========== Bar chart (monthly) ========== */
 function Bars({ data, height = 180, privacy = false }) {
   // data: [{label, income, spend}]
-  const wrapRef = useRef(null);
-  const [w, setW] = useState(600);
-  useEffect(() => {
-    if (!wrapRef.current) return;
-    const ro = new ResizeObserver((ents) => { for (const e of ents) setW(e.contentRect.width); });
-    ro.observe(wrapRef.current); return () => ro.disconnect();
-  }, []);
-  const max = Math.max(1, ...data.flatMap((d) => [d.income, d.spend]));
-  const padX = 12, padY = 20;
-  const bw = Math.max(8, (w - padX * 2) / data.length / 3);
-  const gap = (w - padX * 2) / data.length;
-  return (
-    <div ref={wrapRef} style={{ height, filter: privacy ? "blur(8px)" : "none" }}>
-      <svg width={w} height={height}>
-        {[0.25, 0.5, 0.75].map((t, i) => (
-          <line key={i} x1={padX} x2={w-padX} y1={padY + t*(height-padY*2)} y2={padY + t*(height-padY*2)}
-            stroke="oklch(0.88 0.008 80)" strokeDasharray="2 4" />
-        ))}
-        {data.map((d, i) => {
-          const x = padX + i * gap + gap/2;
-          const hi = (d.income / max) * (height - padY * 2);
-          const hs = (d.spend / max) * (height - padY * 2);
-          return (
-            <g key={i}>
-              <rect x={x - bw - 1} y={height - padY - hi} width={bw} height={hi}
-                fill="oklch(0.48 0.09 150)" />
-              <rect x={x + 1} y={height - padY - hs} width={bw} height={hs}
-                fill="oklch(0.48 0.11 35)" />
-              <text x={x} y={height - 4} textAnchor="middle" fontSize="10"
-                fill="oklch(0.52 0.008 70)" fontFamily="JetBrains Mono, monospace">{d.label}</text>
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
+  const themeVersion = useThemeVersion();
+  const option = useMemo(() => monthlyFlowChartOption(data, chartColors()), [JSON.stringify(data), themeVersion]);
+  return <EChart option={option} height={height} privacy={privacy} />;
 }
 
-Object.assign(window, { Icon, BankBadge, CategoryChip, StatBlock, Sparkline, Ring, Bars });
+Object.assign(window, { Icon, BankBadge, CategoryChip, StatBlock, Sparkline, Ring, Bars, EChart, chartColors, useThemeVersion });

@@ -438,6 +438,50 @@ function findUnmatchedTransfers(transactions, days = 3) {
   return transfers.filter((t) => !paired.has(t)).sort((a, b) => day(b) - day(a));
 }
 
+// ── Chart options (ECharts) ────────────────────────────────────────────────
+
+function fmtCompact(v) {
+  const abs = Math.abs(v);
+  if (abs < 1000) return String(Math.round(v));
+  return `${(v / 1000).toFixed(abs >= 10000 ? 0 : 1)}k`;
+}
+
+// Monthly cash flow: a bar pair per month plus the net as a line. `colors` come from the active theme.
+function monthlyFlowChartOption(data, colors) {
+  const cents = (v) => Math.round(v * 100) / 100;
+  const bar = (name, key, color) => ({
+    name, type: "bar", data: data.map((d) => cents(d[key])), barMaxWidth: 26, barGap: "12%",
+    itemStyle: { color, borderRadius: [3, 3, 0, 0] },
+    label: { show: data.length <= 6, position: "top", fontSize: 10, color: colors.label, formatter: (p) => fmtCompact(p.value) },
+  });
+  return {
+    animationDuration: 400,
+    textStyle: { fontFamily: "IBM Plex Sans, sans-serif" },
+    grid: { left: 4, right: 8, top: 40, bottom: 4, containLabel: true },
+    legend: { top: 0, left: 0, icon: "circle", itemWidth: 8, itemHeight: 8, itemGap: 16, textStyle: { color: colors.label, fontSize: 11 } },
+    tooltip: {
+      trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: (v) => fmtSGD(v),
+      backgroundColor: colors.surface, borderColor: colors.rule, textStyle: { color: colors.ink, fontSize: 12 },
+    },
+    xAxis: {
+      type: "category", data: data.map((d) => d.label), axisTick: { show: false },
+      axisLine: { lineStyle: { color: colors.rule } }, axisLabel: { color: colors.label, fontSize: 10 },
+    },
+    yAxis: {
+      type: "value", splitLine: { lineStyle: { color: colors.rule, type: "dashed" } },
+      axisLabel: { color: colors.label, fontSize: 10, formatter: fmtCompact },
+    },
+    series: [
+      bar("Money in", "income", colors.credit),
+      bar("Money out", "spend", colors.debit),
+      {
+        name: "Net", type: "line", data: data.map((d) => cents(d.income - d.spend)), smooth: true, symbol: "circle", symbolSize: 7,
+        lineStyle: { width: 2, color: colors.ink }, itemStyle: { color: colors.ink },
+      },
+    ],
+  };
+}
+
 // ── Formatting ─────────────────────────────────────────────────────────────
 
 function fmtSGD(n, privacy = false) {
@@ -468,5 +512,5 @@ Object.assign(window, {
   BANKS, CATEGORIES, SUPPORTED_BANKS, TRANSACTIONS,
   totalsFor, cashFlowOf, cashFlowTotals, spendByCategory, dailyFlow, lastMonthFlow, findUnmatchedTransfers,
   buildPortfolioNetWorthHistory, getPortfolioItemSeries, computePortfolioPerformance, computeSpendingTrend, buildHoldingChartData, computeGoalProgress, projectGoal, pickNearestGoal,
-  fmtSGD, fmtDate, relDateGroup,
+  fmtSGD, fmtDate, relDateGroup, fmtCompact, monthlyFlowChartOption,
 });

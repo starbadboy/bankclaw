@@ -464,3 +464,20 @@ test("spending trend follows the cash-flow rule", () => {
   ], { rangeMonths: 1, now: new Date(2025, 7, 15) });
   assert.equal(trend[1].cumulative[14], 70);
 });
+
+test("monthly cash-flow chart: bars for money in and out, a net line, month labels", () => {
+  const colors = { credit: "green", debit: "red", accent: "orange", ink: "black", label: "grey", rule: "silver", surface: "white" };
+  const option = monthlyFlowChartOption([
+    { label: "OCT", income: 5000, spend: 3200.456 },
+    { label: "NOV", income: 5000, spend: 6100 },
+  ], colors);
+  assert.deepEqual(option.xAxis.data, ["OCT", "NOV"]);
+  assert.deepEqual(option.series.map((s) => [s.name, s.type, s.data]), [
+    ["Money in", "bar", [5000, 5000]],
+    ["Money out", "bar", [3200.46, 6100]],
+    ["Net", "line", [1799.54, -1100]],
+  ]);
+  assert.equal(option.series[1].itemStyle.color, "red");
+  assert.equal(option.yAxis.axisLabel.formatter(12500), "13k");
+  assert.equal(option.yAxis.axisLabel.formatter(-1100), "-1.1k");
+});

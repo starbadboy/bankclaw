@@ -333,10 +333,6 @@ function LandingPage({ onSignIn }) {
           <div style={{ padding: "22px 24px", background: "var(--surface)", border: "1px solid var(--rule)", borderRadius: 8 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 14 }}>
               <div style={{ fontFamily: "Bodoni Moda, serif", fontSize: 22 }}>Cash flow · last 6 months</div>
-              <div style={{ fontSize: 11, color: "var(--ink-4)" }}>
-                <span style={{ color: "var(--credit)" }}>— IN</span>
-                <span style={{ marginLeft: 12, color: "var(--debit)" }}>— OUT</span>
-              </div>
             </div>
             <Bars data={_buildMockMonthlyBars()} height={200} />
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14, marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--rule)" }}>
