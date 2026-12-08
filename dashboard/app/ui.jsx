@@ -158,4 +158,4 @@ function Ring({ segments, size = 180, thickness = 22, center }) {
   );
 }
 
-Object.assign(window, { Icon, BankBadge, CategoryChip, StatBlock, Sparkline, Ring, Bars, EChart, chartColors, useThemeVersion });
+Object.assign(window, { Icon, BankBadge, CategoryChip, StatBlock, Sparkline, Ring, Bars, EChart, chartColors, cssToRgb, useThemeVersion });

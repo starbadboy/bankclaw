@@ -1,5 +1,5 @@
 // Insights page — charts, top merchants, category deep-dive
-const { useMemo: useMemoIN, useState: useStateIN, useRef: useRefIN, useEffect: useEffectIN } = React;
+const { useMemo: useMemoIN, useState: useStateIN } = React;
 
 // ── Category trend helpers ────────────────────────────────────────────────
 const _CT_COLORS = [
@@ -39,204 +39,18 @@ function _ctMonthsBetween(start, end) {
 }
 
 function SpendingTrendChart({ trend, height = 220, privacy = false }) {
-  const wrapRef = useRefIN(null);
-  const [w, setW] = useStateIN(700);
-  const [hoverDay, setHoverDay] = useStateIN(null);
-
-  useEffectIN(() => {
-    if (!wrapRef.current) return;
-    const ro = new ResizeObserver((ents) => { for (const e of ents) setW(e.contentRect.width); });
-    ro.observe(wrapRef.current);
-    return () => ro.disconnect();
-  }, []);
-
-  const padL = 44, padR = 12, padTop = 14, padBottom = 28;
-  const innerW = Math.max(50, w - padL - padR);
-  const innerH = Math.max(40, height - padTop - padBottom);
-  const maxVal = Math.max(1, ...trend.flatMap((m) => m.cumulative));
-  const xAt = (day) => padL + ((day - 1) / 30) * innerW;   // fixed 1..31 domain — shorter months end early
-  const yAt = (v) => padTop + (1 - v / maxVal) * innerH;
-  const ticks = [0, 0.5, 1].map((f) => f * maxVal);
-  const fmtTick = _inFmtTick;
-
-  const handleMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const day = Math.max(1, Math.min(31, Math.round(((x - padL) / Math.max(1, innerW)) * 30) + 1));
-    setHoverDay(day);
-  };
-
-  return (
-    <div ref={wrapRef} style={{ position: "relative" }}>
-      <svg width="100%" height={height} style={{ display: "block", filter: privacy ? "blur(6px)" : "none" }}
-        onMouseMove={handleMove} onMouseLeave={() => setHoverDay(null)}>
-        {ticks.map((v, i) => (
-          <g key={i}>
-            <line x1={padL} x2={w - padR} y1={yAt(v)} y2={yAt(v)} stroke="var(--rule)" strokeWidth="1" />
-            <text x={padL - 8} y={yAt(v) + 3.5} textAnchor="end" fontSize="10" fill="var(--ink-4)" className="mono">{fmtTick(v)}</text>
-          </g>
-        ))}
-        {trend.map((m, mi) => {
-          const age = trend.length - 1 - mi;               // 0 = newest
-          const pts = m.cumulative.map((v, di) => `${xAt(di + 1)},${yAt(v)}`).join(" ");
-          return (
-            <polyline key={m.key} points={pts} fill="none"
-              stroke={age === 0 ? "var(--debit)" : "var(--ink-3)"}
-              strokeWidth={age === 0 ? 2 : 1.4}
-              strokeDasharray={age === 0 ? "none" : "5 4"}
-              opacity={age === 0 ? 1 : Math.max(0.25, 0.7 - age * 0.12)} />
-          );
-        })}
-        {trend.map((m) => {
-          if (!m.isCurrent || m.cumulative.length === 0) return null;
-          const lastDay = m.cumulative.length;
-          return (
-            <g key={`${m.key}-end`}>
-              <circle cx={xAt(lastDay)} cy={yAt(m.cumulative[lastDay - 1])} r="5" fill="var(--debit)" opacity="0.25" />
-              <circle cx={xAt(lastDay)} cy={yAt(m.cumulative[lastDay - 1])} r="2.5" fill="var(--debit)" />
-            </g>
-          );
-        })}
-        {hoverDay != null && (
-          <line x1={xAt(hoverDay)} x2={xAt(hoverDay)} y1={padTop} y2={height - padBottom} stroke="var(--ink-4)" strokeDasharray="2 3" />
-        )}
-        <text x={padL} y={height - 6} fontSize="10" fill="var(--ink-4)" className="mono">1</text>
-        <text x={xAt(31)} y={height - 6} textAnchor="end" fontSize="10" fill="var(--ink-4)" className="mono">31</text>
-      </svg>
-      {hoverDay != null && (
-        <div style={{ position: "absolute", top: 8, right: 8, background: "var(--panel-2, var(--panel))", border: "1px solid var(--rule)",
-          borderRadius: 8, padding: "8px 12px", fontSize: 12, pointerEvents: "none", boxShadow: "0 4px 14px rgba(0,0,0,0.12)" }}>
-          <div style={{ fontWeight: 600, marginBottom: 4 }}>Total to day {hoverDay}</div>
-          {trend.map((m) => {
-            const has = hoverDay <= m.cumulative.length;
-            return (
-              <div key={m.key} style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
-                <span style={{ color: m.isCurrent ? "var(--debit)" : "var(--ink-3)" }}>{m.label}{m.isCurrent ? " · now" : ""}</span>
-                <span className="tnum">{has ? fmtSGD(m.cumulative[hoverDay - 1], privacy) : "—"}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      <div className="legend" style={{ marginTop: 8, display: "flex", gap: 12, fontSize: 11 }}>
-        {trend.map((m, mi) => {
-          const age = trend.length - 1 - mi;
-          return (
-            <span key={m.key} style={{ opacity: m.isCurrent ? 1 : Math.max(0.4, 0.8 - age * 0.1) }}>
-              <span className="sw" style={{ background: m.isCurrent ? "var(--debit)" : "var(--ink-3)" }}></span>
-              {m.label}{m.isCurrent ? " (to date)" : ""}
-            </span>
-          );
-        })}
-      </div>
-    </div>
-  );
+  const themeVersion = useThemeVersion();
+  const option = useMemoIN(() => spendingTrendChartOption(trend, chartColors(), privacy), [trend, privacy, themeVersion]);
+  return <EChart option={option} height={height} privacy={privacy} />;
 }
 
 function CategoryTrendChart({ months, series, height = 280, privacy = false }) {
-  const wrapRef = useRefIN(null);
-  const [w, setW] = useStateIN(700);
-  const [hoverIdx, setHoverIdx] = useStateIN(null);
-
-  useEffectIN(() => {
-    if (!wrapRef.current) return;
-    const ro = new ResizeObserver((ents) => { for (const e of ents) setW(e.contentRect.width); });
-    ro.observe(wrapRef.current);
-    return () => ro.disconnect();
-  }, []);
-
-  const padL = 44, padR = 12, padTop = 14, padBottom = 28;
-  const innerW = Math.max(50, w - padL - padR);
-  const innerH = Math.max(40, height - padTop - padBottom);
-  const maxVal = Math.max(1, ...series.flatMap((s) => s.values));
-  const xAt = (i) => padL + (months.length <= 1 ? innerW / 2 : (i * innerW) / (months.length - 1));
-  const yAt = (v) => padTop + (1 - v / maxVal) * innerH;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * maxVal);
-  const fmtTick = _inFmtTick;
-  const selectedTotal = series.reduce((total, s) => total + (s.values[hoverIdx] || 0), 0);
-
-  const handleMove = (e) => {
-    if (months.length === 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const step = months.length > 1 ? innerW / (months.length - 1) : innerW;
-    const idx = Math.max(0, Math.min(months.length - 1, Math.round((x - padL) / Math.max(1, step))));
-    setHoverIdx(idx);
-  };
-
-  return (
-    <div ref={wrapRef} style={{ height, position: "relative", filter: privacy ? "blur(8px)" : "none" }}>
-      <svg width={w} height={height} style={{ overflow: "visible", display: "block" }}
-        onMouseMove={handleMove} onMouseLeave={() => setHoverIdx(null)}>
-        {ticks.map((t, i) => (
-          <g key={i}>
-            <line x1={padL} x2={w - padR} y1={yAt(t)} y2={yAt(t)} stroke="oklch(0.9 0.008 80)" strokeDasharray="2 4" />
-            <text x={padL - 6} y={yAt(t) + 3} fontSize="9" textAnchor="end" fill="var(--ink-4)">{fmtTick(t)}</text>
-          </g>
-        ))}
-        {months.map((m, i) => (
-          <text key={m.key} x={xAt(i)} y={height - 8} fontSize="10" textAnchor="middle" fill="var(--ink-4)">{m.label}</text>
-        ))}
-        {series.map((s) => {
-          const monthlyAverage = s.values.reduce((total, value) => total + value, 0) / Math.max(1, months.length);
-          return (
-            <line key={`average-${s.id}`} x1={padL} x2={w - padR}
-              y1={yAt(monthlyAverage)} y2={yAt(monthlyAverage)}
-              stroke={s.color} strokeWidth="1" strokeOpacity="0.58" strokeDasharray="5 5" />
-          );
-        })}
-        {series.map((s) => {
-          const path = s.values.map((v, i) => `${i === 0 ? "M" : "L"} ${xAt(i)} ${yAt(v)}`).join(" ");
-          return (
-            <g key={s.id}>
-              <path d={path} fill="none" stroke={s.color} strokeWidth="1.6" />
-              {s.values.map((v, i) => (
-                <circle key={i} cx={xAt(i)} cy={yAt(v)} r="2.5" fill={s.color} />
-              ))}
-            </g>
-          );
-        })}
-        {hoverIdx != null && months[hoverIdx] && (
-          <line x1={xAt(hoverIdx)} x2={xAt(hoverIdx)} y1={padTop} y2={padTop + innerH} stroke="var(--ink-4)" strokeDasharray="2 3" />
-        )}
-      </svg>
-      {hoverIdx != null && months[hoverIdx] && series.length > 0 && (
-        <div style={{
-          position: "absolute",
-          left: Math.min(Math.max(8, xAt(hoverIdx) + 10), w - 220),
-          top: 8, background: "var(--paper)", border: "1px solid var(--rule)",
-          borderRadius: 4, padding: "8px 10px", fontSize: 11, minWidth: 200,
-          boxShadow: "0 2px 6px rgba(0,0,0,0.06)", pointerEvents: "none",
-        }}>
-          <div style={{ fontWeight: 600, marginBottom: 6 }}>{months[hoverIdx].label}</div>
-          {series.map((s) => {
-            const monthlyAverage = s.values.reduce((total, value) => total + value, 0) / Math.max(1, months.length);
-            return (
-              <div key={s.id} style={{ marginTop: 5 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-                  <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ width: 8, height: 8, background: s.color, borderRadius: 2, display: "inline-block" }}></span>
-                    {s.name}
-                  </span>
-                  <span className="mono">{fmtSGD(s.values[hoverIdx], privacy).replace("−", "")}</span>
-                </div>
-                <div style={{ marginLeft: 14, marginTop: 1, color: s.color, opacity: 0.78, fontSize: 9.5 }}>
-                  Monthly avg · {fmtSGD(monthlyAverage, privacy).replace("−", "")}
-                </div>
-              </div>
-            );
-          })}
-          <div style={{
-            display: "flex", justifyContent: "space-between", gap: 12,
-            marginTop: 8, paddingTop: 7, borderTop: "1px solid var(--rule)", fontWeight: 600,
-          }}>
-            <span>Selected total</span>
-            <span className="mono">{fmtSGD(selectedTotal, privacy).replace("−", "")}</span>
-          </div>
-        </div>
-      )}
-    </div>
+  const themeVersion = useThemeVersion();
+  const option = useMemoIN(
+    () => categoryTrendChartOption(months, series.map((s) => ({ ...s, color: cssToRgb(s.color) })), chartColors(), privacy),
+    [months, series, privacy, themeVersion],
   );
+  return <EChart option={option} height={height} privacy={privacy} />;
 }
 
 // Detect recurring charges: same description appearing in 2+ distinct calendar months
@@ -269,7 +83,6 @@ function detectRecurring(transactions) {
   return results.sort((a, b) => b.amt - a.amt);
 }
 
-function _inFmtTick(v) { return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : Math.round(v).toString(); }
 
 // Trend window per range id: lines rendered = current month-to-date + previous.
 const TREND_MONTHS = { "1m": 2, "3m": 3, "6m": 6, "all": 12 };

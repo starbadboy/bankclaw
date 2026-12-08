@@ -455,22 +455,15 @@ function monthlyFlowChartOption(data, colors) {
     label: { show: data.length <= 6, position: "top", fontSize: 10, color: colors.label, formatter: (p) => fmtCompact(p.value) },
   });
   return {
-    animationDuration: 400,
-    textStyle: { fontFamily: "IBM Plex Sans, sans-serif" },
+    ..._CHART_BASE,
     grid: { left: 4, right: 8, top: 40, bottom: 4, containLabel: true },
-    legend: { top: 0, left: 0, icon: "circle", itemWidth: 8, itemHeight: 8, itemGap: 16, textStyle: { color: colors.label, fontSize: 11 } },
+    legend: _chartLegend(colors),
     tooltip: {
       trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: (v) => fmtSGD(v),
       ..._chartTooltip(colors),
     },
-    xAxis: {
-      type: "category", data: data.map((d) => d.label), axisTick: { show: false },
-      axisLine: { lineStyle: { color: colors.rule } }, axisLabel: { color: colors.label, fontSize: 10 },
-    },
-    yAxis: {
-      type: "value", splitLine: { lineStyle: { color: colors.rule, type: "dashed" } },
-      axisLabel: { color: colors.label, fontSize: 10, formatter: fmtCompact },
-    },
+    xAxis: _categoryAxis(colors, data.map((d) => d.label)),
+    yAxis: _valueAxis(colors),
     series: [
       bar("Money in", "income", colors.credit),
       bar("Money out", "spend", colors.debit),
@@ -508,20 +501,102 @@ function dailyFlowChartOption(data, colors) {
     lineStyle: { width: 1.5, color }, itemStyle: { color }, areaStyle: { color, opacity: 0.12 },
   });
   return {
-    animationDuration: 400,
-    textStyle: { fontFamily: "IBM Plex Sans, sans-serif" },
+    ..._CHART_BASE,
     grid: { left: 4, right: 8, top: 12, bottom: 2, containLabel: true },
     tooltip: { trigger: "axis", valueFormatter: (v) => fmtSGD(v), ..._chartTooltip(colors) },
-    xAxis: {
-      type: "category", boundaryGap: false, axisTick: { show: false },
-      data: data.map((d) => d.date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })),
-      axisLine: { lineStyle: { color: colors.rule } }, axisLabel: { color: colors.label, fontSize: 10 },
-    },
-    yAxis: {
-      type: "value", splitNumber: 3, splitLine: { lineStyle: { color: colors.rule, type: "dashed" } },
-      axisLabel: { color: colors.label, fontSize: 10, formatter: fmtCompact },
-    },
+    xAxis: _categoryAxis(
+      colors, data.map((d) => d.date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })), { boundaryGap: false },
+    ),
+    yAxis: { ..._valueAxis(colors), splitNumber: 3 },
     series: [line("Money in", "income", colors.credit), line("Money out", "spend", colors.debit)],
+  };
+}
+
+function _escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+const _CHART_BASE = { animationDuration: 400, textStyle: { fontFamily: "IBM Plex Sans, sans-serif" } };
+
+function _chartLegend(colors) {
+  return { top: 0, left: 0, icon: "circle", itemWidth: 8, itemHeight: 8, itemGap: 16, textStyle: { color: colors.label, fontSize: 11 } };
+}
+
+function _valueAxis(colors) {
+  return {
+    type: "value", splitLine: { lineStyle: { color: colors.rule, type: "dashed" } },
+    axisLabel: { color: colors.label, fontSize: 10, formatter: fmtCompact },
+  };
+}
+
+function _categoryAxis(colors, data, extra = {}) {
+  return {
+    type: "category", data, axisTick: { show: false },
+    axisLine: { lineStyle: { color: colors.rule } }, axisLabel: { color: colors.label, fontSize: 10 }, ...extra,
+  };
+}
+
+// Month-to-date spending: one line per month over days 1..31. `trend` comes from computeSpendingTrend.
+function spendingTrendChartOption(trend, colors, privacy = false) {
+  const days = Array.from({ length: 31 }, (_, i) => String(i + 1));
+  return {
+    ..._CHART_BASE,
+    grid: { left: 4, right: 12, top: 40, bottom: 4, containLabel: true },
+    legend: _chartLegend(colors),
+    tooltip: {
+      trigger: "axis", ..._chartTooltip(colors),
+      formatter: (points) => [
+        `<b>Total to day ${points[0].axisValue}</b>`,
+        ...points.map((p) => `${p.marker} ${_escapeHtml(p.seriesName)}: ${p.value == null ? "—" : fmtSGD(p.value, privacy)}`),
+      ].join("<br/>"),
+    },
+    xAxis: _categoryAxis(colors, days, { boundaryGap: false, axisLabel: { color: colors.label, fontSize: 10, interval: 4 } }),
+    yAxis: _valueAxis(colors),
+    series: trend.map((m, i) => {
+      const age = trend.length - 1 - i;
+      const color = m.isCurrent ? colors.debit : colors.label;
+      return {
+        name: `${m.label}${m.isCurrent ? " (to date)" : ""}`, type: "line", showSymbol: false,
+        data: days.map((_, day) => (day < m.cumulative.length ? m.cumulative[day] : null)),
+        lineStyle: { width: m.isCurrent ? 2.5 : 1.5, color, opacity: m.isCurrent ? 1 : Math.max(0.35, 0.8 - age * 0.15) },
+        itemStyle: { color },
+      };
+    }),
+  };
+}
+
+// Spending per category per month. `series` is [{ name, color, values }], one value per month; each gets a dashed
+// monthly-average line in its own colour.
+function categoryTrendChartOption(months, series, colors, privacy = false) {
+  const cents = (v) => Math.round(v * 100) / 100;
+  const money = (v) => fmtSGD(v, privacy).replace("−", "");
+  const average = (s) => s.values.reduce((total, value) => total + value, 0) / Math.max(1, months.length);
+  const dot = (color) => `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${color};margin-right:6px"></span>`;
+  return {
+    ..._CHART_BASE,
+    grid: { left: 4, right: 24, top: 14, bottom: 4, containLabel: true },
+    tooltip: {
+      trigger: "axis", ..._chartTooltip(colors),
+      formatter: (points) => {
+        const i = points[0].dataIndex;
+        const rows = series.map((s) => (
+          `${dot(s.color)}${_escapeHtml(s.name)}: <b>${money(s.values[i] || 0)}</b>`
+          + `<br/><span style="margin-left:14px;font-size:10px;opacity:0.75">Monthly avg · ${money(average(s))}</span>`
+        ));
+        const total = series.reduce((sum, s) => sum + (s.values[i] || 0), 0);
+        return [`<b>${_escapeHtml(months[i].label)}</b>`, ...rows, `<b>Selected total: ${money(total)}</b>`].join("<br/>");
+      },
+    },
+    xAxis: _categoryAxis(colors, months.map((m) => m.label), { boundaryGap: false }),
+    yAxis: _valueAxis(colors),
+    series: series.map((s) => ({
+      name: s.name, type: "line", data: s.values.map(cents), symbol: "circle", symbolSize: 6,
+      lineStyle: { width: 2, color: s.color }, itemStyle: { color: s.color },
+      markLine: {
+        silent: true, symbol: "none", label: { show: false },
+        lineStyle: { type: "dashed", color: s.color, opacity: 0.7 }, data: [{ yAxis: cents(average(s)) }],
+      },
+    })),
   };
 }
 
@@ -555,5 +630,5 @@ Object.assign(window, {
   BANKS, CATEGORIES, SUPPORTED_BANKS, TRANSACTIONS,
   totalsFor, cashFlowOf, cashFlowTotals, spendByCategory, dailyFlow, lastMonthFlow, findUnmatchedTransfers,
   buildPortfolioNetWorthHistory, getPortfolioItemSeries, computePortfolioPerformance, computeSpendingTrend, buildHoldingChartData, computeGoalProgress, projectGoal, pickNearestGoal,
-  fmtSGD, fmtDate, relDateGroup, fmtCompact, monthlyFlowChartOption, donutChartOption, dailyFlowChartOption,
+  fmtSGD, fmtDate, relDateGroup, fmtCompact, monthlyFlowChartOption, donutChartOption, dailyFlowChartOption, spendingTrendChartOption, categoryTrendChartOption,
 });

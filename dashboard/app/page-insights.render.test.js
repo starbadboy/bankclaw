@@ -15,6 +15,7 @@ const stub = (name) => (props) => React.createElement("i", { "data-stub": name }
 Object.assign(global, {
   Icon: stub("icon"), BankBadge: stub("bank"), CategoryChip: stub("chip"), StatBlock: stub("stat"),
   Sparkline: stub("spark"), Ring: stub("ring"), Bars: stub("bars"),
+  EChart: stub("echart"), chartColors: () => ({}), useThemeVersion: () => 0, cssToRgb: (color) => color,
   getCatInfo: (id) => ({ id, name: id, glyph: "•" }),
 });
 const src = fs.readFileSync(path.join(__dirname, "page-insights.jsx"), "utf8");

@@ -509,3 +509,42 @@ test("daily cash-flow chart: an income and a spend line over the days", () => {
     ["Money out", "line", [12.5, 0]],
   ]);
 });
+
+test("spending trend chart: a line per month over days 1 to 31, current month in the spend colour, tooltip per day", () => {
+  const option = spendingTrendChartOption([
+    { key: "2026-9", label: "OCT", cumulative: [10, 30], isCurrent: false },
+    { key: "2026-10", label: "NOV", cumulative: [5], isCurrent: true },
+  ], CHART_COLORS);
+  assert.equal(option.xAxis.data.length, 31);
+  assert.deepEqual(option.series.map((s) => [s.name, s.data.slice(0, 3), s.lineStyle.color]), [
+    ["OCT", [10, 30, null], "grey"],
+    ["NOV (to date)", [5, null, null], "red"],
+  ]);
+  const tip = option.tooltip.formatter([
+    { axisValue: "2", marker: "•", seriesName: "OCT", value: 30 },
+    { axisValue: "2", marker: "•", seriesName: "NOV (to date)", value: null },
+  ]);
+  assert.match(tip, /Total to day 2/);
+  assert.match(tip, /OCT: 30\.00/);
+  assert.match(tip, /NOV \(to date\): —/);
+});
+
+test("category trend chart: a line and a dashed monthly-average line per category; tooltip sums the selection", () => {
+  const months = [{ label: "Oct 26" }, { label: "Nov 26" }];
+  const series = [
+    { id: "food", name: "Food <b>", color: "rgb(1, 2, 3)", values: [100, 300] },
+    { id: "shopping", name: "Shopping", color: "rgb(4, 5, 6)", values: [50, 0] },
+  ];
+  const option = categoryTrendChartOption(months, series, CHART_COLORS);
+  assert.deepEqual(option.xAxis.data, ["Oct 26", "Nov 26"]);
+  assert.deepEqual(option.series[0].data, [100, 300]);
+  assert.equal(option.series[0].markLine.data[0].yAxis, 200);
+  assert.equal(option.series[0].markLine.lineStyle.type, "dashed");
+  assert.equal(option.series[0].markLine.lineStyle.color, "rgb(1, 2, 3)");
+  const tip = option.tooltip.formatter([{ dataIndex: 0 }]);
+  assert.match(tip, /Oct 26/);
+  assert.match(tip, /Food &lt;b&gt;/);                 // names are escaped
+  assert.match(tip, /Monthly avg · 200\.00/);
+  assert.match(tip, /Selected total: 150\.00/);
+  assert.match(categoryTrendChartOption(months, series, CHART_COLORS, true).tooltip.formatter([{ dataIndex: 0 }]), /Selected total: ••••/);
+});
