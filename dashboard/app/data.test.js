@@ -481,3 +481,31 @@ test("monthly cash-flow chart: bars for money in and out, a net line, month labe
   assert.equal(option.yAxis.axisLabel.formatter(12500), "13k");
   assert.equal(option.yAxis.axisLabel.formatter(-1100), "-1.1k");
 });
+
+const CHART_COLORS = { credit: "green", debit: "red", accent: "orange", ink: "black", label: "grey", rule: "silver", surface: "white" };
+
+test("donut chart: one slice per segment in its own colour, ring sized from the component size", () => {
+  const option = donutChartOption([
+    { name: "Food", value: 300.004, color: "rgb(1, 2, 3)" },
+    { name: "Shopping", value: 100, color: "rgb(4, 5, 6)" },
+  ], CHART_COLORS, { size: 180, thickness: 22 });
+  const [pie] = option.series;
+  assert.deepEqual(pie.radius, [62, 84]);
+  assert.deepEqual(pie.data, [
+    { name: "Food", value: 300, itemStyle: { color: "rgb(1, 2, 3)" } },
+    { name: "Shopping", value: 100, itemStyle: { color: "rgb(4, 5, 6)" } },
+  ]);
+  assert.equal(option.tooltip.formatter({ name: "Food", percent: 74.6 }), "Food · 75%");   // no amounts: safe in privacy mode
+});
+
+test("daily cash-flow chart: an income and a spend line over the days", () => {
+  const option = dailyFlowChartOption([
+    { date: new Date(2026, 2, 1), income: 0, spend: 12.5 },
+    { date: new Date(2026, 2, 2), income: 5000, spend: 0 },
+  ], CHART_COLORS);
+  assert.deepEqual(option.xAxis.data, ["1 Mar", "2 Mar"]);
+  assert.deepEqual(option.series.map((s) => [s.name, s.type, s.data]), [
+    ["Money in", "line", [0, 5000]],
+    ["Money out", "line", [12.5, 0]],
+  ]);
+});

@@ -76,128 +76,19 @@ function StatBlock({ label, value, sub, accent = false, mono = true, onClick }) 
   );
 }
 
-/* ==========  Sparkline / Area chart ========== */
-function Sparkline({ data, height = 140, privacy = false }) {
-  // data: [{date, income, spend}]
-  const wrapRef = useRef(null);
-  const [w, setW] = useState(600);
-  useEffect(() => {
-    if (!wrapRef.current) return;
-    const ro = new ResizeObserver((ents) => {
-      for (const e of ents) setW(e.contentRect.width);
-    });
-    ro.observe(wrapRef.current);
-    return () => ro.disconnect();
-  }, []);
-
-  const padX = 8, padY = 16;
-  const maxVal = Math.max(1, ...data.map((d) => Math.max(d.income, d.spend)));
-  const xAt = (i) => padX + (i * (w - padX * 2)) / Math.max(1, data.length - 1);
-  const yAt = (v) => padY + (1 - v / maxVal) * (height - padY * 2);
-
-  const linePath = (key) =>
-    data.map((d, i) => `${i === 0 ? "M" : "L"} ${xAt(i)} ${yAt(d[key])}`).join(" ");
-
-  const areaPath = (key) => {
-    const p = data.map((d, i) => `${i === 0 ? "M" : "L"} ${xAt(i)} ${yAt(d[key])}`).join(" ");
-    return `${p} L ${xAt(data.length - 1)} ${height - padY} L ${xAt(0)} ${height - padY} Z`;
-  };
-
-  return (
-    <div ref={wrapRef} className="sparkwrap" style={{ height, filter: privacy ? "blur(8px)" : "none" }}>
-      <svg width={w} height={height} style={{ overflow: "visible" }}>
-        <defs>
-          <linearGradient id="spark-in" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="oklch(0.55 0.09 145)" stopOpacity="0.25"/>
-            <stop offset="100%" stopColor="oklch(0.55 0.09 145)" stopOpacity="0"/>
-          </linearGradient>
-          <linearGradient id="spark-out" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="oklch(0.48 0.11 35)" stopOpacity="0.18"/>
-            <stop offset="100%" stopColor="oklch(0.48 0.11 35)" stopOpacity="0"/>
-          </linearGradient>
-        </defs>
-        {/* grid */}
-        {[0.25, 0.5, 0.75].map((t, i) => (
-          <line key={i} x1={padX} x2={w - padX} y1={padY + t * (height - padY * 2)} y2={padY + t * (height - padY * 2)}
-            stroke="oklch(0.88 0.008 80)" strokeDasharray="2 4" />
-        ))}
-        <path d={areaPath("income")} fill="url(#spark-in)" />
-        <path d={areaPath("spend")} fill="url(#spark-out)" />
-        <path d={linePath("income")} fill="none" stroke="oklch(0.48 0.09 150)" strokeWidth="1.5" />
-        <path d={linePath("spend")} fill="none" stroke="oklch(0.48 0.11 35)" strokeWidth="1.5" />
-        {/* latest dots */}
-        {data.length > 0 && (
-          <>
-            <circle cx={xAt(data.length - 1)} cy={yAt(data[data.length-1].income)} r="3" fill="oklch(0.48 0.09 150)" />
-            <circle cx={xAt(data.length - 1)} cy={yAt(data[data.length-1].spend)} r="3" fill="oklch(0.48 0.11 35)" />
-          </>
-        )}
-      </svg>
-    </div>
-  );
-}
-
-/* ========== Ring chart ========== */
-function Ring({ segments, size = 180, thickness = 22, center }) {
-  const [hovered, setHovered] = useState(null);
-  const total = segments.reduce((s, x) => s + x.value, 0) || 1;
-  const r = size / 2 - thickness / 2;
-  const c = 2 * Math.PI * r;
-  let acc = 0;
-  const hovSeg = hovered != null ? segments[hovered] : null;
-  const hovPct = hovSeg ? Math.round((hovSeg.value / total) * 100) : null;
-  const displayCenter = hovSeg ? (
-    <div>
-      <div style={{ fontFamily: "Instrument Serif, serif", fontSize: 28, lineHeight: 1, color: hovSeg.color }}>
-        {hovPct}%
-      </div>
-      <div style={{ fontSize: 10, letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--ink-4)", marginTop: 3 }}>
-        {hovSeg.cat?.name || hovSeg.id}
-      </div>
-    </div>
-  ) : center;
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ overflow: "visible" }}>
-      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="oklch(0.92 0.01 80)" strokeWidth={thickness} />
-      {segments.map((s, i) => {
-        const frac = s.value / total;
-        const dash = `${c * frac} ${c * (1 - frac)}`;
-        const offset = c * (1 - acc);
-        acc += frac;
-        const isHov = hovered === i;
-        return (
-          <circle key={s.id} cx={size/2} cy={size/2} r={r} fill="none"
-            stroke={s.color} strokeWidth={isHov ? thickness + 4 : thickness}
-            strokeDasharray={dash} strokeDashoffset={offset}
-            transform={`rotate(-90 ${size/2} ${size/2})`} strokeLinecap="butt"
-            style={{ cursor: "pointer", transition: "stroke-width 0.12s" }}
-            onMouseEnter={() => setHovered(i)}
-            onMouseLeave={() => setHovered(null)}
-          />
-        );
-      })}
-      {displayCenter && (
-        <foreignObject x={thickness} y={thickness} width={size - thickness*2} height={size - thickness*2}>
-          <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", textAlign: "center" }}>
-            {displayCenter}
-          </div>
-        </foreignObject>
-      )}
-    </svg>
-  );
-}
-
 /* ========== Charts (ECharts) ========== */
 
-// A theme colour as rgb(), which is the form the chart library can parse (the CSS variables are oklch()).
-function themeColor(name) {
-  const ctx = (themeColor.ctx ||= document.createElement("canvas").getContext("2d", { willReadFrequently: true }));
+// Any CSS colour as rgb(), which is the form the chart library can parse (the CSS variables are oklch()).
+function cssToRgb(color) {
+  const variable = /^var\((--[\w-]+)\)$/.exec(color);
+  const ctx = (cssToRgb.ctx ||= document.createElement("canvas").getContext("2d", { willReadFrequently: true }));
   ctx.clearRect(0, 0, 1, 1);
-  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  ctx.fillStyle = variable ? getComputedStyle(document.documentElement).getPropertyValue(variable[1]).trim() : color;
   ctx.fillRect(0, 0, 1, 1);
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
   return `rgb(${r}, ${g}, ${b})`;
 }
+const themeColor = (name) => cssToRgb(`var(${name})`);
 
 function chartColors() {
   return {
@@ -236,6 +127,35 @@ function Bars({ data, height = 180, privacy = false }) {
   const themeVersion = useThemeVersion();
   const option = useMemo(() => monthlyFlowChartOption(data, chartColors()), [JSON.stringify(data), themeVersion]);
   return <EChart option={option} height={height} privacy={privacy} />;
+}
+
+/* ========== Daily cash-flow chart ========== */
+function Sparkline({ data, height = 140, privacy = false }) {
+  // data: [{date, income, spend}]
+  const themeVersion = useThemeVersion();
+  const option = useMemo(() => dailyFlowChartOption(data, chartColors()), [JSON.stringify(data), themeVersion]);
+  return <EChart option={option} height={height} privacy={privacy} />;
+}
+
+/* ========== Ring chart ========== */
+function Ring({ segments, size = 180, thickness = 22, center }) {
+  // segments: [{id, value, color, cat?, name?}]; `center` is drawn in the hole.
+  const themeVersion = useThemeVersion();
+  const slices = segments.map((s) => ({ name: s.cat?.name || s.name || s.id, value: s.value, color: s.color }));
+  const option = useMemo(
+    () => donutChartOption(slices.map((s) => ({ ...s, color: cssToRgb(s.color) })), chartColors(), { size, thickness }),
+    [JSON.stringify(slices), size, thickness, themeVersion],
+  );
+  return (
+    <div style={{ position: "relative", width: size, height: size }}>
+      <EChart option={option} height={size} />
+      {center && (
+        <div style={{ position: "absolute", inset: thickness + 6, display: "grid", placeItems: "center", textAlign: "center", pointerEvents: "none" }}>
+          {center}
+        </div>
+      )}
+    </div>
+  );
 }
 
 Object.assign(window, { Icon, BankBadge, CategoryChip, StatBlock, Sparkline, Ring, Bars, EChart, chartColors, useThemeVersion });

@@ -461,7 +461,7 @@ function monthlyFlowChartOption(data, colors) {
     legend: { top: 0, left: 0, icon: "circle", itemWidth: 8, itemHeight: 8, itemGap: 16, textStyle: { color: colors.label, fontSize: 11 } },
     tooltip: {
       trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: (v) => fmtSGD(v),
-      backgroundColor: colors.surface, borderColor: colors.rule, textStyle: { color: colors.ink, fontSize: 12 },
+      ..._chartTooltip(colors),
     },
     xAxis: {
       type: "category", data: data.map((d) => d.label), axisTick: { show: false },
@@ -479,6 +479,49 @@ function monthlyFlowChartOption(data, colors) {
         lineStyle: { width: 2, color: colors.ink }, itemStyle: { color: colors.ink },
       },
     ],
+  };
+}
+
+function _chartTooltip(colors) {
+  return { backgroundColor: colors.surface, borderColor: colors.rule, textStyle: { color: colors.ink, fontSize: 12 } };
+}
+
+// Donut: segments are [{ name, value, color }]. The tooltip shows a share, never an amount, so it is safe in privacy mode.
+function donutChartOption(segments, colors, { size = 180, thickness = 22 } = {}) {
+  const outer = size / 2 - 6; // room for the hover lift
+  return {
+    animationDuration: 400,
+    tooltip: { trigger: "item", formatter: (p) => `${p.name} · ${Math.round(p.percent)}%`, ..._chartTooltip(colors) },
+    series: [{
+      type: "pie", radius: [outer - thickness, outer], padAngle: 1.5, avoidLabelOverlap: false,
+      label: { show: false }, labelLine: { show: false },
+      itemStyle: { borderRadius: 2 }, emphasis: { scaleSize: 4 }, emptyCircleStyle: { color: colors.rule },
+      data: segments.map((s) => ({ name: s.name, value: Math.round(s.value * 100) / 100, itemStyle: { color: s.color } })),
+    }],
+  };
+}
+
+// Daily cash flow: data is [{ date, income, spend }], one entry per day.
+function dailyFlowChartOption(data, colors) {
+  const line = (name, key, color) => ({
+    name, type: "line", data: data.map((d) => Math.round(d[key] * 100) / 100), showSymbol: false, smooth: 0.2,
+    lineStyle: { width: 1.5, color }, itemStyle: { color }, areaStyle: { color, opacity: 0.12 },
+  });
+  return {
+    animationDuration: 400,
+    textStyle: { fontFamily: "IBM Plex Sans, sans-serif" },
+    grid: { left: 4, right: 8, top: 12, bottom: 2, containLabel: true },
+    tooltip: { trigger: "axis", valueFormatter: (v) => fmtSGD(v), ..._chartTooltip(colors) },
+    xAxis: {
+      type: "category", boundaryGap: false, axisTick: { show: false },
+      data: data.map((d) => d.date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })),
+      axisLine: { lineStyle: { color: colors.rule } }, axisLabel: { color: colors.label, fontSize: 10 },
+    },
+    yAxis: {
+      type: "value", splitNumber: 3, splitLine: { lineStyle: { color: colors.rule, type: "dashed" } },
+      axisLabel: { color: colors.label, fontSize: 10, formatter: fmtCompact },
+    },
+    series: [line("Money in", "income", colors.credit), line("Money out", "spend", colors.debit)],
   };
 }
 
@@ -512,5 +555,5 @@ Object.assign(window, {
   BANKS, CATEGORIES, SUPPORTED_BANKS, TRANSACTIONS,
   totalsFor, cashFlowOf, cashFlowTotals, spendByCategory, dailyFlow, lastMonthFlow, findUnmatchedTransfers,
   buildPortfolioNetWorthHistory, getPortfolioItemSeries, computePortfolioPerformance, computeSpendingTrend, buildHoldingChartData, computeGoalProgress, projectGoal, pickNearestGoal,
-  fmtSGD, fmtDate, relDateGroup, fmtCompact, monthlyFlowChartOption,
+  fmtSGD, fmtDate, relDateGroup, fmtCompact, monthlyFlowChartOption, donutChartOption, dailyFlowChartOption,
 });
